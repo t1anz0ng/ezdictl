@@ -101,7 +101,9 @@ ezdict config init openai       # openai | anthropic | openrouter | ollama | mag
 ezdict config edit              # open ~/.config/ezdict/config.json in $EDITOR
 ezdict config show
 ezdict config preset anthropic
-ezdict config set model claude-sonnet-4-5
+ezdict model                    # interactive searchable model picker
+ezdict model gpt-4o-mini        # switch model directly
+ezdict model --list sonnet      # filter models non-interactively
 ezdict config set nativeLang zh-CN
 ezdict config set secondaryLang en
 ezdict config set theme tokyo   # catppuccin | tokyo | github | mono

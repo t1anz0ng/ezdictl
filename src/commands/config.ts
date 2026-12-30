@@ -15,6 +15,7 @@ import {
 import { probeMagpie } from '../core/magpie';
 import { DEFAULT_PROMPTS } from '../core/prompts';
 import type { ProviderPreset } from '../core/types';
+import { runModelCommand } from './model';
 import { runSetupCommand } from './setup';
 
 function printConfigSummary(): void {
@@ -67,6 +68,10 @@ export async function runConfigCommand(args: string[]): Promise<number> {
 
   if (sub === 'setup') {
     return await runSetupCommand();
+  }
+
+  if (sub === 'model' || sub === 'models') {
+    return await runModelCommand(rest);
   }
 
   if (sub === 'init') {
@@ -209,7 +214,7 @@ export async function runConfigCommand(args: string[]): Promise<number> {
   }
 
   console.error(
-    `Unknown config subcommand "${sub}". Use: setup | show | init | preset | get | set | prompt | magpie | edit | path`,
+    `Unknown config subcommand "${sub}". Use: setup | model | show | init | preset | get | set | prompt | magpie | edit | path`,
   );
   return 1;
 }

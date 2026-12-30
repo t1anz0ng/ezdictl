@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Text, useApp, useInput } from 'ink';
 import { readClipboard, writeClipboard } from '../core/clipboard';
-import { getConfigPath } from '../core/config';
+import { getConfigPath, loadRawConfig, saveConfig } from '../core/config';
 import { detectQuery, langShort, pickTargetLang } from '../core/lang';
 import { translateWithLLM } from '../core/llm';
 import { VocabStore } from '../core/store';
 import type { EzdictConfig, TranslationResult, VocabEntry } from '../core/types';
 import { Header } from './Header';
+import { ModelPicker } from './ModelPicker';
 import { ResultCard } from './ResultCard';
 import { TextInput } from './TextInput';
 import { getTheme } from './theme';
@@ -54,7 +55,14 @@ export function InteractiveApp({
   const [status, setStatus] = useState('');
   const [entries, setEntries] = useState<VocabEntry[]>([]);
   const [selectedIdx, setSelectedIdx] = useState(0);
+  const [activeModel, setActiveModel] = useState(config.model);
+  const [pickingModel, setPickingModel] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+
+  const effectiveConfig = useMemo(
+    () => ({ ...config, model: activeModel }),
+    [config, activeModel],
+  );
 
   const refreshList = useCallback(
     (which: Tab = tab) => {
@@ -120,7 +128,7 @@ export function InteractiveApp({
           sourceLang: detection.code,
           targetLang: detection.targetLang,
           kind: detection.kind,
-          config,
+          config: effectiveConfig,
           signal: controller.signal,
           onStreamText: (_full, preview) => {
             if (preview) setStreamPreview(preview);
@@ -145,7 +153,7 @@ export function InteractiveApp({
         setLoading(false);
       }
     },
-    [config, store],
+    [config.nativeLang, config.secondaryLang, config.storage.maxHistory, config.storage.saveHistory, effectiveConfig, store],
   );
 
   useEffect(() => {
@@ -158,6 +166,7 @@ export function InteractiveApp({
   const stats = useMemo(() => store.stats(), [store, entries, saved, result]);
 
   useInput((keyChar, key) => {
+    if (pickingModel) return;
     if (key.ctrl && keyChar === 'c') {
       exit();
       return;
@@ -178,6 +187,10 @@ export function InteractiveApp({
       return;
     }
 
+    if (keyChar === 'm') {
+      setPickingModel(true);
+      return;
+    }
     if (keyChar === 'q' || (key.escape && tab !== 'translate')) {
       exit();
       return;
@@ -297,12 +310,28 @@ export function InteractiveApp({
         theme={theme}
         sourceLang={tab === 'translate' ? sourceLang : undefined}
         targetLang={tab === 'translate' ? activeTarget : undefined}
-        model={config.model}
+        model={activeModel}
         provider={config.provider}
         saved={tab === 'translate' && saved}
         cached={tab === 'translate' && cached}
         rightSlot={updateBadge}
       />
+
+      {pickingModel ? (
+        <ModelPicker
+          config={effectiveConfig}
+          onSelect={(nextModel) => {
+            setActiveModel(nextModel);
+            const raw = loadRawConfig();
+            raw.model = nextModel;
+            saveConfig(raw);
+            setPickingModel(false);
+            setStatus(`Model → ${nextModel}`);
+          }}
+          onCancel={() => setPickingModel(false)}
+        />
+      ) : (
+        <>
 
       {/* Tabs */}
       <Box gap={2}>
@@ -426,13 +455,13 @@ export function InteractiveApp({
           <Text color={theme.muted}>file     {getConfigPath()}</Text>
           <Text color={theme.muted}>provider {config.provider} ({config.protocol})</Text>
           <Text color={theme.muted}>baseUrl  {config.baseUrl}</Text>
-          <Text color={theme.muted}>model    {config.model}</Text>
+          <Text color={theme.muted}>model    {activeModel}</Text>
           <Text color={theme.muted}>langs    {config.nativeLang} ⇄ {config.secondaryLang}</Text>
           <Text color={theme.muted}>theme    {config.theme}</Text>
           <Text color={theme.muted}>rex      split={config.rex.split} ratio={config.rex.ratio}%</Text>
           <Box marginTop={1}>
             <Text color={theme.dim}>
-              Run `ezdict setup` to configure a provider, or `ezdict config set model &lt;name&gt;`
+              Press [m] to switch model with search · or run `ezdict model` / `ezdict setup`
             </Text>
           </Box>
         </Box>
@@ -442,13 +471,15 @@ export function InteractiveApp({
       <Box justifyContent="space-between">
         <Text color={theme.dim}>
           {tab === 'translate'
-            ? '[Tab] views · [/] search · [v] clip · [s] save · [y] copy · [f] flip · [q] quit'
+            ? '[Tab] views · [/] search · [m] model · [v] clip · [s] save · [y] copy · [f] flip · [q] quit'
             : tab === 'config'
-              ? '[Tab] views · [1-4] jump · [q] quit'
-              : '[j/k] move · [Enter] open · [s] save · [d] delete · [y] copy · [Tab] views · [q] quit'}
+              ? '[Tab] views · [m] model · [1-4] jump · [q] quit'
+              : '[j/k] move · [Enter] open · [s] save · [d] delete · [y] copy · [m] model · [q] quit'}
         </Text>
         {status ? <Text color={theme.success}>{status}</Text> : null}
       </Box>
+        </>
+      )}
     </Box>
   );
 }
