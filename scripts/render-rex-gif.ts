@@ -2,7 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const OUT_DIR = '/tmp/ezdict-webp-frames';
-const OUT_WEBP = 'assets/demo-rex-ja.webp';
+const OUT_WEBP = 'assets/demo-rex-ja-hd.webp';
 const W = 1200;
 const H = 690;
 
@@ -394,7 +394,7 @@ for (let i = 0; i < frames.length; i++) {
   const svgPath = join(OUT_DIR, `frame-${num}.svg`);
   const pngPath = join(OUT_DIR, `frame-${num}.png`);
   writeFileSync(svgPath, renderSvg(frames[i]!.state), 'utf8');
-  const proc = Bun.spawnSync(['rsvg-convert', '-o', pngPath, svgPath], {
+  const proc = Bun.spawnSync(['rsvg-convert', '-z', '2', '-o', pngPath, svgPath], {
     stdout: 'ignore',
     stderr: 'pipe',
   });
@@ -402,7 +402,7 @@ for (let i = 0; i < frames.length; i++) {
     console.error(`rsvg-convert failed on frame ${num}:`, proc.stderr.toString('utf8'));
     process.exit(1);
   }
-  img2webpArgs.push('-d', String(frames[i]!.durationMs), '-lossy', '-q', '82', '-m', '4', pngPath);
+  img2webpArgs.push('-d', String(frames[i]!.durationMs), '-lossless', '-q', '85', '-m', '4', pngPath);
 }
 
 console.log('Encoding animated WebP with img2webp...');

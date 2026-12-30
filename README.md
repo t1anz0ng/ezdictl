@@ -2,7 +2,7 @@
 
 Fast terminal dictionary & slang translator.
 
-![ezdict Rex agent skill demo (JA → EN)](assets/demo-rex-ja.webp)
+![ezdict Rex agent skill demo (JA → EN)](assets/demo-rex-ja-hd.webp)
 
 ## Features
 
