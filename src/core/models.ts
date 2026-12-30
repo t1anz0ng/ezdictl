@@ -1,8 +1,17 @@
 import { resolveApiKey } from './config';
 import type { EzdictConfig, ProviderPreset } from './types';
 
+export interface ModelMetadata {
+  ownedBy?: string;
+  label?: string;
+  promptPerM?: number;
+  completionPerM?: number;
+  isRoutingGroup?: boolean;
+}
+
 export interface ModelCatalogResult {
   models: string[];
+  meta?: Record<string, ModelMetadata>;
   source: 'live' | 'preset';
   error?: string;
 }
@@ -140,23 +149,59 @@ export async function fetchAvailableModels(
     }
 
     const body = (await res.json()) as {
-      data?: Array<{ id?: string; name?: string }>;
-      models?: Array<{ id?: string; name?: string } | string>;
+      data?: Array<{
+        id?: string;
+        name?: string;
+        owned_by?: string;
+        magpie_label?: string;
+        pricing?: { prompt?: string | number; completion?: string | number };
+      }>;
+      models?: Array<{ id?: string; name?: string; owned_by?: string } | string>;
     };
 
     const live: string[] = [];
+    const meta: Record<string, ModelMetadata> = {};
     if (Array.isArray(body.data)) {
       for (const item of body.data) {
-        if (typeof item?.id === 'string' && item.id.trim()) live.push(item.id.trim());
-        else if (typeof item?.name === 'string' && item.name.trim()) live.push(item.name.trim());
+        const id =
+          typeof item?.id === 'string' && item.id.trim()
+            ? item.id.trim()
+            : typeof item?.name === 'string' && item.name.trim()
+              ? item.name.trim()
+              : '';
+        if (!id) continue;
+        live.push(id);
+        const promptRaw = Number(item.pricing?.prompt);
+        const completionRaw = Number(item.pricing?.completion);
+        meta[id] = {
+          ownedBy: typeof item.owned_by === 'string' && item.owned_by.trim() ? item.owned_by.trim() : undefined,
+          label: typeof item.magpie_label === 'string' && item.magpie_label.trim() ? item.magpie_label.trim() : undefined,
+          promptPerM: Number.isFinite(promptRaw) && promptRaw > 0 ? Number((promptRaw * 1_000_000).toFixed(2)) : undefined,
+          completionPerM:
+            Number.isFinite(completionRaw) && completionRaw > 0
+              ? Number((completionRaw * 1_000_000).toFixed(2))
+              : undefined,
+          isRoutingGroup:
+            id.startsWith('auto/') ||
+            (typeof item.magpie_label === 'string' && item.magpie_label.toLowerCase().includes('routing group')),
+        };
       }
     } else if (Array.isArray(body.models)) {
       for (const item of body.models) {
         if (typeof item === 'string') {
           if (item.trim()) live.push(item.trim());
         } else if (item && typeof item === 'object') {
-          if (typeof item.id === 'string' && item.id.trim()) live.push(item.id.trim());
-          else if (typeof item.name === 'string' && item.name.trim()) live.push(item.name.trim());
+          const id =
+            typeof item.id === 'string' && item.id.trim()
+              ? item.id.trim()
+              : typeof item.name === 'string' && item.name.trim()
+                ? item.name.trim()
+                : '';
+          if (!id) continue;
+          live.push(id);
+          if (typeof item.owned_by === 'string' && item.owned_by.trim()) {
+            meta[id] = { ownedBy: item.owned_by.trim() };
+          }
         }
       }
     }
@@ -171,6 +216,7 @@ export async function fetchAvailableModels(
 
     return {
       models: mergeUniqueModels(config.model, live.sort((a, b) => a.localeCompare(b))),
+      meta,
       source: 'live',
     };
   } catch (err) {

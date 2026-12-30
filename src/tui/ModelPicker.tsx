@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
-import { fetchAvailableModels, filterModels } from '../core/models';
+import { fetchAvailableModels, filterModels, type ModelMetadata } from '../core/models';
 import type { EzdictConfig } from '../core/types';
 import { Spinner } from './Spinner';
 import { getTheme } from './theme';
@@ -16,6 +16,7 @@ interface ModelPickerProps {
 export function ModelPicker({ config, onSelect, onCancel }: ModelPickerProps) {
   const theme = getTheme(config.theme);
   const [models, setModels] = useState<string[]>([config.model]);
+  const [meta, setMeta] = useState<Record<string, ModelMetadata>>({});
   const [source, setSource] = useState<'loading' | 'live' | 'preset'>('loading');
   const [note, setNote] = useState('');
   const [search, setSearch] = useState('');
@@ -26,6 +27,7 @@ export function ModelPicker({ config, onSelect, onCancel }: ModelPickerProps) {
     void fetchAvailableModels(config).then((res) => {
       if (!active) return;
       setModels(res.models);
+      setMeta(res.meta ?? {});
       setSource(res.source);
       setNote(res.error ?? '');
     });
@@ -151,23 +153,39 @@ export function ModelPicker({ config, onSelect, onCancel }: ModelPickerProps) {
             const label = isCustom ? item.slice('__custom__:'.length) : item;
             const isCurrent = !isCustom && label === config.model;
 
+            const mInfo = !isCustom ? meta[label] : undefined;
+            const detailParts: string[] = [];
+            if (mInfo?.ownedBy) detailParts.push(mInfo.ownedBy);
+            if (mInfo?.isRoutingGroup) detailParts.push('routing');
+            if (mInfo?.promptPerM !== undefined && mInfo?.completionPerM !== undefined) {
+              detailParts.push(`$${mInfo.promptPerM}/$${mInfo.completionPerM}`);
+            }
+            const detail = detailParts.join(' · ');
+
             return (
-              <Box key={item} justifyContent="space-between" width="100%">
-                <Box gap={1}>
+              <Box key={item} justifyContent="space-between" width="100%" gap={2}>
+                <Box gap={1} flexShrink={1}>
                   <Text color={selected ? theme.accent : theme.dim}>
                     {selected ? '▸' : ' '}
                   </Text>
                   {isCustom ? (
-                    <Text color={selected ? theme.info : theme.muted} bold={selected}>
+                    <Text color={selected ? theme.info : theme.muted} bold={selected} wrap="truncate-end">
                       ＋ Use custom model &quot;{label}&quot;
                     </Text>
                   ) : (
-                    <Text color={selected ? theme.text : theme.muted} bold={selected}>
+                    <Text color={selected ? theme.text : theme.muted} bold={selected} wrap="truncate-end">
                       {label}
                     </Text>
                   )}
                 </Box>
-                {isCurrent ? <Text color={theme.success}>● current</Text> : null}
+                <Box gap={1} flexShrink={0}>
+                  {detail ? (
+                    <Text color={theme.dim} wrap="truncate-end">
+                      {detail}
+                    </Text>
+                  ) : null}
+                  {isCurrent ? <Text color={theme.success}>● current</Text> : null}
+                </Box>
               </Box>
             );
           })
