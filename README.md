@@ -17,7 +17,7 @@ A fast, modern terminal dictionary & slang translator inspired by [Easydict](htt
 
 | German → English (`fremdschämen`) | Vocabulary & recent lookups |
 | :---: | :---: |
-| ![German to English preview](assets/preview-de.png) | ![Saved vocabulary preview](assets/preview-vocab.png) |
+| ![German to English preview](assets/preview-de.png) | ![Saved vocabulary preview](assets/preview-vocab-intl.png) |
 
 ## Quick Start
 

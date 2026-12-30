@@ -35,7 +35,7 @@ FREEZE_ARGS=(
   --line-height 1.32
 )
 
-rm -f assets/preview.png assets/preview-zh.png
+rm -f assets/preview.png assets/preview-zh.png assets/preview-vocab.png
 
 # Combined hero preview showing automatic language detection & bidirectional flip (EN -> ES, then ES -> EN)
 cat > /tmp/ezdict-preview-auto.sh <<EOF
@@ -69,7 +69,7 @@ rm -f /tmp/ezdict-preview-auto.sh
 
 "$FREEZE_BIN" \
   --execute "$EZDICT_BIN --demo vocab --color" \
-  --output assets/preview-vocab.png \
+  --output assets/preview-vocab-intl.png \
   --width 900 \
   "${FREEZE_ARGS[@]}"
 
