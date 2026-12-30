@@ -264,7 +264,7 @@ export async function translateWithLLM(req: TranslateRequest): Promise<Translati
 
   if (!apiKey && config.provider !== 'magpie' && config.provider !== 'ollama') {
     throw new Error(
-      `Missing API key for provider "${config.provider}". Set ${config.apiKeyEnv || 'EZDICT_API_KEY'}, run "ezdict config magpie", or edit config with "ezdict config edit".`,
+      `No API key configured for "${config.provider}". Run "ezdict setup", set ${config.apiKeyEnv || 'EZDICT_API_KEY'}, or edit ~/.config/ezdict/config.json (run "ezdict config edit").`,
     );
   }
 

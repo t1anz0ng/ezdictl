@@ -57,7 +57,7 @@ export const PROVIDER_PRESETS: Record<ProviderPreset, PresetDefaults> = {
   },
   custom: {
     protocol: 'openai',
-    baseUrl: 'http://127.0.0.1:3425/v1',
+    baseUrl: 'https://api.openai.com/v1',
     apiKey: '',
     apiKeyEnv: 'EZDICT_API_KEY',
     model: 'gpt-4o-mini',
@@ -102,8 +102,19 @@ export function expandHome(p: string): string {
   return p;
 }
 
-export function createDefaultConfig(provider: ProviderPreset = 'magpie'): EzdictConfig {
-  const preset = PROVIDER_PRESETS[provider] ?? PROVIDER_PRESETS.magpie;
+export function detectProviderFromEnv(): ProviderPreset | null {
+  if (process.env.EZDICT_PROVIDER && process.env.EZDICT_PROVIDER in PROVIDER_PRESETS) {
+    return process.env.EZDICT_PROVIDER as ProviderPreset;
+  }
+  if (process.env.EZDICT_BASE_URL || process.env.EZDICT_API_KEY) return 'custom';
+  if (process.env.OPENAI_API_KEY) return 'openai';
+  if (process.env.ANTHROPIC_API_KEY) return 'anthropic';
+  if (process.env.OPENROUTER_API_KEY) return 'openrouter';
+  return null;
+}
+
+export function createDefaultConfig(provider: ProviderPreset = 'openai'): EzdictConfig {
+  const preset = PROVIDER_PRESETS[provider] ?? PROVIDER_PRESETS.openai;
   return {
     provider,
     protocol: preset.protocol,
@@ -167,10 +178,12 @@ function mergeConfig(base: EzdictConfig, patch: Record<string, unknown>): Ezdict
 }
 
 export function loadConfig(configPath = getConfigPath()): EzdictConfig {
-  const base = createDefaultConfig('magpie');
+  const hasFile = existsSync(configPath);
+  const envProvider = !hasFile ? detectProviderFromEnv() : null;
+  const base = createDefaultConfig(envProvider ?? 'openai');
   let merged = base;
 
-  if (existsSync(configPath)) {
+  if (hasFile) {
     try {
       const raw = JSON.parse(readFileSync(configPath, 'utf8'));
       if (isPlainObject(raw)) {
@@ -185,14 +198,21 @@ export function loadConfig(configPath = getConfigPath()): EzdictConfig {
 }
 
 export function loadRawConfig(configPath = getConfigPath()): EzdictConfig {
-  const base = createDefaultConfig('magpie');
-  if (!existsSync(configPath)) return base;
+  const hasFile = existsSync(configPath);
+  const base = createDefaultConfig('openai');
+  if (!hasFile) return base;
   try {
     const raw = JSON.parse(readFileSync(configPath, 'utf8'));
     return isPlainObject(raw) ? mergeConfig(base, raw) : base;
   } catch {
     return base;
   }
+}
+
+export function isConfigReady(config: EzdictConfig, configPath = getConfigPath()): boolean {
+  if (config.provider === 'magpie' || config.provider === 'ollama') return true;
+  if (resolveApiKey(config)) return true;
+  return existsSync(configPath) && Boolean(config.baseUrl) && Boolean(config.apiKey);
 }
 
 export function applyEnvOverrides(config: EzdictConfig): EzdictConfig {

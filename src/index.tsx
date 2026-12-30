@@ -11,6 +11,7 @@ import type { EzdictConfig, RexSplitMode, ThemeName } from './core/types';
 import { readCachedUpdateInfo } from './core/updater';
 import { runConfigCommand } from './commands/config';
 import { runRexCommand } from './commands/rex';
+import { runSetupCommand } from './commands/setup';
 import { runUpdateCommand } from './commands/update';
 import { runVocabCommand } from './commands/vocab';
 import { InteractiveApp } from './tui/InteractiveApp';
@@ -19,6 +20,7 @@ import { renderResultPlain, renderVocabList } from './tui/renderPlain';
 import { VERSION } from './version';
 
 const SUBCOMMANDS = new Set([
+  'setup',
   'config',
   'save',
   'list',
@@ -95,7 +97,8 @@ Commands:
   rm <id|query>                          Delete entry from database
   clear-history                          Delete unsaved history entries
   export [--format json|csv|md] [--all]  Export vocabulary
-  config [show|init|preset|get|set|prompt|magpie|edit|path]
+  setup                                  Interactive first-time setup wizard
+  config [setup|show|init|preset|get|set|prompt|magpie|edit|path]
   rex [open|setup]                       Open Rex panel or print hotkey setup guide
   update [--check]                       Check for updates and self-update binary
   version                                Print version
@@ -261,6 +264,9 @@ async function main(): Promise<number> {
     return 0;
   }
 
+  if (parsed.subcommand === 'setup') {
+    return await runSetupCommand();
+  }
   if (parsed.subcommand === 'config') {
     return await runConfigCommand(parsed.subArgs);
   }

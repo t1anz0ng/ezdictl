@@ -9,7 +9,7 @@ A fast, modern terminal dictionary & slang translator inspired by [Easydict](htt
 - **Fast launch, zero friction** — `ezdict serendipity`, `ezdict no cap` (multi-word args auto-joined), `ezdict 破防`, or bare `ezdict` for the full interactive TUI.
 - **Smart language & kind detection** — offline Unicode & slang detection automatically flips between your native and secondary languages (English ⇄ Chinese by default, flexible to any language via `--to`). Distinguishes words, internet slang, idioms, phrases, and sentences.
 - **Modern dictionary cards** — IPA phonetics / pinyin, grouped POS definitions, nuance & etymology/origin, tone warnings, bilingual examples, synonyms, antonyms, and related phrases.
-- **Magpie-ready** — works out of the box with local [Magpie](https://github.com/yetone/magpie) (`http://127.0.0.1:3425/v1`), plus OpenAI, Anthropic, OpenRouter, Ollama, or any OpenAI-/Anthropic-compatible endpoint.
+- **Flexible LLM backends (Magpie optional)** — works with OpenAI, Anthropic, OpenRouter, Ollama, or any OpenAI-/Anthropic-compatible endpoint via `ezdict setup` or `~/.config/ezdict/config.json`. Local [Magpie](https://github.com/yetone/magpie) (`http://127.0.0.1:3425/v1`) is supported and recommended as an optional preset, never required.
 - **Built-in vocabulary book & history** — fast local `bun:sqlite` storage with caching, deduplication, lookup counters, tags, notes, search, and JSON/CSV/Markdown export.
 - **Clipboard & Rex terminal panel shortcut** — read your clipboard with `-c` or pop open a split panel directly inside [Rex](https://superlogical.com) with `--rex`.
 - **Single-binary releases & self-update** — cross-compiled with `bun build --compile` and verified with SHA256 checksums via `ezdict update`.
@@ -84,32 +84,44 @@ ezdict export --format md    # export as json | csv | md
 
 ## Configuration
 
-Config lives at `~/.config/ezdict/config.json` (override with `EZDICT_CONFIG`).
+No Magpie required. Configure `ezdict` in whichever way you prefer — interactive setup, editing `~/.config/ezdict/config.json` (override with `EZDICT_CONFIG`), or environment variables.
 
-### Connect Magpie (recommended)
+### Option 1: Interactive setup wizard (recommended)
+
+```bash
+ezdict setup
+```
+
+Prompts you to choose a provider (`openai`, `anthropic`, `openrouter`, `ollama`, `custom`, or optional `magpie`), base URL, API key or env var, model, languages, and theme. If a local Magpie gateway is detected running, it is highlighted as a convenient option.
+
+### Option 2: Direct config file or CLI (`~/.config/ezdict/config.json`)
+
+```bash
+ezdict config init openai       # openai | anthropic | openrouter | ollama | magpie | custom
+ezdict config edit              # open ~/.config/ezdict/config.json in $EDITOR
+ezdict config show
+ezdict config preset anthropic
+ezdict config set model claude-sonnet-4-5
+ezdict config set nativeLang zh-CN
+ezdict config set secondaryLang en
+ezdict config set theme tokyo   # catppuccin | tokyo | github | mono
+ezdict config prompt slang "Explain slang concisely with modern Chinese equivalents."
+ezdict config prompt reset
+```
+
+### Option 3: Zero-config environment variables
+
+When no config file exists yet, `ezdict` automatically picks up `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `OPENROUTER_API_KEY` from your environment. You can also override any setting with `EZDICT_PROVIDER`, `EZDICT_PROTOCOL`, `EZDICT_BASE_URL`, `EZDICT_API_KEY`, `EZDICT_MODEL`, `EZDICT_CONFIG`, and `EZDICT_DB`.
+
+### Optional: Connect local Magpie
+
+If you use [Magpie](https://github.com/yetone/magpie) to manage multiple models and subscriptions locally, you can auto-configure it with one command:
 
 ```bash
 ezdict config magpie
 ```
 
 This checks `~/.config/magpie/settings.json` (default port `3425`), probes `/v1/models`, and writes your config automatically. Pass `--anthropic` to use Magpie's Anthropic-compatible `/v1/messages` endpoint, or `--model <name>` to pick a specific model.
-
-### Customize model, provider, languages, and prompts
-
-```bash
-ezdict config show
-ezdict config init openrouter
-ezdict config preset anthropic
-ezdict config set model claude-sonnet-4-5
-ezdict config set nativeLang zh-CN
-ezdict config set secondaryLang en
-ezdict config set theme tokyo               # catppuccin | tokyo | github | mono
-ezdict config prompt slang "Explain slang concisely with modern Chinese equivalents."
-ezdict config prompt reset
-ezdict config edit
-```
-
-Environment variable overrides are also supported: `EZDICT_PROVIDER`, `EZDICT_PROTOCOL`, `EZDICT_BASE_URL`, `EZDICT_API_KEY`, `EZDICT_MODEL`, `EZDICT_CONFIG`, `EZDICT_DB`.
 
 ## Rex Terminal Panel Shortcut
 

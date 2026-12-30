@@ -15,6 +15,7 @@ import {
 import { probeMagpie } from '../core/magpie';
 import { DEFAULT_PROMPTS } from '../core/prompts';
 import type { ProviderPreset } from '../core/types';
+import { runSetupCommand } from './setup';
 
 function printConfigSummary(): void {
   const cfg = loadConfig();
@@ -22,7 +23,7 @@ function printConfigSummary(): void {
   const exists = existsSync(path);
   const resolvedKey = resolveApiKey(cfg);
 
-  console.log(`Config file: ${path}${exists ? '' : ' (using defaults — run "ezdict config init" to save)'}`);
+  console.log(`Config file: ${path}${exists ? '' : ' (using defaults — run "ezdict setup" or "ezdict config init" to save)'}`);
   console.log('');
   console.log(`  provider     : ${cfg.provider}`);
   console.log(`  protocol     : ${cfg.protocol}`);
@@ -64,8 +65,12 @@ export async function runConfigCommand(args: string[]): Promise<number> {
     return 0;
   }
 
+  if (sub === 'setup') {
+    return await runSetupCommand();
+  }
+
   if (sub === 'init') {
-    const preset = (rest[0] as ProviderPreset | undefined) ?? 'magpie';
+    const preset = (rest[0] as ProviderPreset | undefined) ?? 'openai';
     if (!(preset in PROVIDER_PRESETS)) {
       console.error(`Unknown preset "${preset}". Available: ${Object.keys(PROVIDER_PRESETS).join(', ')}`);
       return 1;
@@ -204,7 +209,7 @@ export async function runConfigCommand(args: string[]): Promise<number> {
   }
 
   console.error(
-    `Unknown config subcommand "${sub}". Use: show | init | preset | get | set | prompt | magpie | edit | path`,
+    `Unknown config subcommand "${sub}". Use: setup | show | init | preset | get | set | prompt | magpie | edit | path`,
   );
   return 1;
 }

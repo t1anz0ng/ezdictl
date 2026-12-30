@@ -432,7 +432,7 @@ export function InteractiveApp({
           <Text color={theme.muted}>rex      split={config.rex.split} ratio={config.rex.ratio}%</Text>
           <Box marginTop={1}>
             <Text color={theme.dim}>
-              Run `ezdict config magpie` to auto-connect Magpie, or `ezdict config set model &lt;name&gt;`
+              Run `ezdict setup` to configure a provider, or `ezdict config set model &lt;name&gt;`
             </Text>
           </Box>
         </Box>

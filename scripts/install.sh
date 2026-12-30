@@ -54,4 +54,4 @@ chmod +x "${TMP_DIR}/${ASSET}"
 mv "${TMP_DIR}/${ASSET}" "${INSTALL_DIR}/ezdict"
 
 echo "Installed ezdict to ${INSTALL_DIR}/ezdict"
-echo "Run 'ezdict config magpie' to connect your local Magpie gateway, or 'ezdict --help' to get started."
+echo "Run 'ezdict setup' to choose a provider (OpenAI, Anthropic, OpenRouter, Ollama, custom, or Magpie)."
