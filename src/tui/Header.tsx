@@ -1,6 +1,8 @@
 import { Box, Text } from 'ink';
 import { langShort } from '../core/lang';
+import { fitModelLabel } from './format';
 import type { ThemePalette } from './theme';
+import { useTerminalSize } from './useTerminalSize';
 
 interface HeaderProps {
   theme: ThemePalette;
@@ -23,25 +25,38 @@ export function Header({
   saved,
   rightSlot,
 }: HeaderProps) {
+  const { columns } = useTerminalSize();
+  const compact = columns < 72;
+
+  const langText = sourceLang && targetLang ? `${langShort(sourceLang)} → ${langShort(targetLang)}` : '';
+  const leftWidth =
+    8 + // "◆ ezdict"
+    (langText ? 1 + langText.length : 0) +
+    (saved ? (compact ? 2 : 8) : 0) +
+    (cached ? (compact ? 2 : 9) : 0);
+  const rightSlotWidth = rightSlot ? rightSlot.length + 1 : 0;
+  const availableModelWidth = Math.max(0, columns - leftWidth - rightSlotWidth - 2);
+  const modelLabel = fitModelLabel(provider, model, availableModelWidth);
+
   return (
-    <Box justifyContent="space-between" width="100%" gap={2}>
+    <Box justifyContent="space-between" width="100%" gap={1}>
       <Box gap={1} flexShrink={0}>
         <Text color={theme.accent} bold wrap="truncate-end">
           ◆ ezdict
         </Text>
-        {sourceLang && targetLang ? (
+        {langText ? (
           <Text color={theme.accentSoft} bold wrap="truncate-end">
-            {langShort(sourceLang)} → {langShort(targetLang)}
+            {langText}
           </Text>
         ) : null}
         {saved ? (
           <Text color={theme.warning} wrap="truncate-end">
-            ★ saved
+            {compact ? '★' : '★ saved'}
           </Text>
         ) : null}
         {cached ? (
           <Text color={theme.info} wrap="truncate-end">
-            ⚡ cached
+            {compact ? '⚡' : '⚡ cached'}
           </Text>
         ) : null}
       </Box>
@@ -51,10 +66,9 @@ export function Header({
             {rightSlot}
           </Text>
         ) : null}
-        {model ? (
-          <Text color={theme.dim} wrap="truncate-start">
-            {provider ? `${provider}/` : ''}
-            {model}
+        {modelLabel ? (
+          <Text color={theme.dim} wrap="truncate-end">
+            {modelLabel}
           </Text>
         ) : null}
       </Box>

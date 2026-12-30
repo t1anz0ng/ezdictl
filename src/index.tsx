@@ -358,16 +358,21 @@ async function main(): Promise<number> {
         printHelp();
         return 0;
       }
-      const instance = render(
-        <InteractiveApp
-          config={config}
-          store={store}
-          targetOverride={parsed.toLang}
-          updateBadge={updateBadge}
-        />,
-        { incrementalRendering: true, maxFps: 15 },
-      );
-      await instance.waitUntilExit();
+      process.stdout.write('\x1b[?1049h\x1b[2J\x1b[H');
+      try {
+        const instance = render(
+          <InteractiveApp
+            config={config}
+            store={store}
+            targetOverride={parsed.toLang}
+            updateBadge={updateBadge}
+          />,
+          { maxFps: 15 },
+        );
+        await instance.waitUntilExit();
+      } finally {
+        process.stdout.write('\x1b[?1049l');
+      }
       return 0;
     }
 
@@ -432,7 +437,32 @@ async function main(): Promise<number> {
       return 0;
     }
 
-    // Modern inline Ink streaming UI (fast exit by default, persistent in --panel / -i mode)
+    // Modern inline Ink streaming UI (fast exit by default, alternate screen in --panel / -i mode)
+    if (parsed.interactive) {
+      process.stdout.write('\x1b[?1049h\x1b[2J\x1b[H');
+      try {
+        const instance = render(
+          <LookupApp
+            initialQuery={query}
+            config={config}
+            store={store}
+            sourceOverride={parsed.fromLang}
+            targetOverride={parsed.toLang}
+            autoSave={parsed.save}
+            noCache={parsed.noCache}
+            fast={parsed.fast}
+            interactive
+            updateBadge={updateBadge}
+          />,
+          { maxFps: 15 },
+        );
+        await instance.waitUntilExit();
+      } finally {
+        process.stdout.write('\x1b[?1049l');
+      }
+      return 0;
+    }
+
     const instance = render(
       <LookupApp
         initialQuery={query}
@@ -443,7 +473,7 @@ async function main(): Promise<number> {
         autoSave={parsed.save}
         noCache={parsed.noCache}
         fast={parsed.fast}
-        interactive={parsed.interactive}
+        interactive={false}
         updateBadge={updateBadge}
       />,
       { incrementalRendering: true, maxFps: 15 },

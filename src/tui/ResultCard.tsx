@@ -119,8 +119,8 @@ export function ResultCard({
       flexDirection="column"
       borderStyle="round"
       borderColor={isStreaming ? theme.borderFocus : saved ? theme.warning : theme.border}
-      paddingX={2}
-      paddingY={1}
+      paddingX={compact ? 1 : 2}
+      paddingY={compact ? 0 : 1}
       gap={compact ? 0 : 1}
     >
       {/* Headword + badges */}
@@ -149,7 +149,7 @@ export function ResultCard({
         </Box>
 
         {/* Primary translation */}
-        <Box marginTop={1} gap={1}>
+        <Box marginTop={compact ? 0 : 1} gap={1}>
           <Box flexShrink={0}>
             <Text color={theme.accent} bold>
               ▎
@@ -296,16 +296,18 @@ export function ResultCard({
       ) : null}
 
       {/* Footer metadata */}
-      <Box justifyContent="space-between" marginTop={compact ? 1 : 0}>
+      <Box justifyContent="space-between" gap={1} marginTop={compact ? 1 : 0}>
         {isStreaming ? (
           <Spinner color={theme.accent} label="Streaming…" />
         ) : (
-          <Text color={theme.dim}>
-            {cached ? 'cached' : `${shown.latencyMs ?? 0}ms`}
-            {lookupCount > 1 ? ` · ×${lookupCount}` : ''}
-          </Text>
+          <Box flexShrink={0}>
+            <Text color={theme.dim} wrap="truncate-end">
+              {cached ? 'cached' : `${shown.latencyMs ?? 0}ms`}
+              {lookupCount > 1 ? ` · ×${lookupCount}` : ''}
+            </Text>
+          </Box>
         )}
-        <Text color={theme.dim}>
+        <Text color={theme.dim} wrap="truncate-end">
           {shown.model ?? ''}
         </Text>
       </Box>

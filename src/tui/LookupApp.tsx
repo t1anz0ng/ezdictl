@@ -9,6 +9,7 @@ import { Header } from './Header';
 import { ResultCard } from './ResultCard';
 import { TextInput } from './TextInput';
 import { getTheme } from './theme';
+import { useTerminalSize } from './useTerminalSize';
 
 interface LookupAppProps {
   initialQuery: string;
@@ -36,6 +37,9 @@ export function LookupApp({
   updateBadge,
 }: LookupAppProps) {
   const { exit } = useApp();
+  const { columns, rows } = useTerminalSize();
+  const isCompact = columns < 72 || rows < 32;
+  const isNarrow = columns < 62;
   const theme = getTheme(config.theme);
 
   const [query, setQuery] = useState(initialQuery);
@@ -230,19 +234,20 @@ export function LookupApp({
           cached={cached}
           lookupCount={lookupCount}
           theme={theme}
+          compact={isCompact}
         />
       </Box>
 
       {interactive ? (
         editing ? (
-          <Box marginTop={1} gap={1}>
+          <Box marginTop={isCompact ? 0 : 1} gap={1}>
             <Text color={theme.accent} bold>
               ❯
             </Text>
             <TextInput
               value={draft}
               onChange={setDraft}
-              placeholder="Type a word, slang, or phrase… (Enter to lookup)"
+              placeholder={isNarrow ? 'Word or phrase…' : 'Type a word, slang, or phrase… (Enter to lookup)'}
               theme={theme}
               onSubmit={(val) => {
                 setEditing(false);
@@ -251,14 +256,11 @@ export function LookupApp({
             />
           </Box>
         ) : (
-          <Box marginTop={0} justifyContent="space-between" gap={2}>
+          <Box marginTop={0} justifyContent="space-between" gap={1}>
             <Text color={theme.dim} wrap="truncate-end">
-              <Text color={theme.muted}>[s]</Text> {saved ? 'unsave' : 'save'}  {' '}
-              <Text color={theme.muted}>[y]</Text> copy translation  {' '}
-              <Text color={theme.muted}>[f]</Text> flip lang  {' '}
-              <Text color={theme.muted}>[r]</Text> refresh  {' '}
-              <Text color={theme.muted}>[/]</Text> new  {' '}
-              <Text color={theme.muted}>[q]</Text> quit
+              {isNarrow
+                ? `[s] ${saved ? 'unsave' : 'save'} · [y] copy · [f] flip · [/] new · [q] quit`
+                : `[s] ${saved ? 'unsave' : 'save'} · [y] copy translation · [f] flip lang · [r] refresh · [/] new · [q] quit`}
             </Text>
             {status ? (
               <Box flexShrink={0}>

@@ -7,12 +7,14 @@ import { translateWithLLM } from '../core/llm';
 import { VocabStore } from '../core/store';
 import type { EzdictConfig, TranslationResult, VocabEntry } from '../core/types';
 import { ConfigPanel } from './ConfigPanel';
+import { truncateLine } from './format';
 import { Header } from './Header';
 import { LangPicker } from './LangPicker';
 import { ModelPicker } from './ModelPicker';
 import { ResultCard } from './ResultCard';
 import { TextInput } from './TextInput';
 import { getTheme } from './theme';
+import { useTerminalSize } from './useTerminalSize';
 
 type Tab = 'translate' | 'saved' | 'history' | 'config';
 
@@ -39,6 +41,10 @@ export function InteractiveApp({
   updateBadge,
 }: InteractiveAppProps) {
   const { exit } = useApp();
+  const { columns, rows } = useTerminalSize();
+  const isCompact = columns < 72 || rows < 32;
+  const isNarrow = columns < 62;
+  const visibleListRows = Math.max(4, Math.min(12, rows - 11));
   const [cfg, setCfg] = useState<EzdictConfig>(initialConfig);
   const theme = getTheme(cfg.theme);
 
@@ -347,8 +353,24 @@ export function InteractiveApp({
     }
   });
 
+  const tabGap = isNarrow ? 1 : 2;
+  const maxTranslationWidth = Math.max(12, Math.min(36, Math.floor(columns * 0.42)));
+
+  const keybarText =
+    tab === 'translate'
+      ? isNarrow
+        ? '[Tab] views · [/] new · [m] model · [v] paste · [s] save · [y] copy · [q] quit'
+        : '[Tab] views · [/] search · [m] model · [v] paste clipboard · [s] save · [y] copy translation · [f] flip · [q] quit'
+      : tab === 'config'
+        ? isNarrow
+          ? '[↑/↓] field · [←/→] set · [Enter] edit · [m] model · [q] quit'
+          : '[↑/↓] field · [←/→] change · [Enter] select/edit · [m] model · [Tab] views · [q] quit'
+        : isNarrow
+          ? '[j/k] move · [Enter] open · [s] save · [d] del · [q] quit'
+          : '[j/k] move · [Enter] open · [s] save · [d] delete · [y] copy translation · [m] model · [q] quit';
+
   return (
-    <Box flexDirection="column" gap={1}>
+    <Box flexDirection="column" gap={isCompact ? 0 : 1} width="100%">
       <Header
         theme={theme}
         sourceLang={tab === 'translate' ? sourceLang : undefined}
@@ -384,16 +406,16 @@ export function InteractiveApp({
         <>
 
       {/* Tabs */}
-      <Box gap={2}>
+      <Box gap={tabGap} marginTop={isCompact ? 0 : 0}>
         {TABS.map((t) => {
           const active = t.id === tab;
           const suffix =
-            t.id === 'saved' ? ` (${stats.saved})` : t.id === 'history' ? ` (${stats.total})` : '';
+            t.id === 'saved' ? `(${stats.saved})` : t.id === 'history' ? `(${stats.total})` : '';
           return (
-            <Text key={t.id} color={active ? theme.accent : theme.dim} bold={active}>
-              {active ? '● ' : '  '}
+            <Text key={t.id} color={active ? theme.accent : theme.dim} bold={active} wrap="truncate-end">
+              {active ? (isNarrow ? '●' : '● ') : isNarrow ? ' ' : '  '}
               {t.key}:{t.label}
-              {suffix}
+              {suffix ? (isNarrow ? suffix : ` ${suffix}`) : ''}
             </Text>
           );
         })}
@@ -401,7 +423,7 @@ export function InteractiveApp({
 
       {/* Content */}
       {tab === 'translate' ? (
-        <Box flexDirection="column" gap={1}>
+        <Box flexDirection="column" gap={isCompact ? 0 : 1}>
           <Box
             borderStyle="round"
             borderColor={inputFocused ? theme.borderFocus : theme.border}
@@ -416,7 +438,11 @@ export function InteractiveApp({
               onChange={setInput}
               focus={inputFocused}
               theme={theme}
-              placeholder="Word, slang, phrase, or sentence… (e.g. no cap, serendipity, 破防)"
+              placeholder={
+                isNarrow
+                  ? 'Word, slang, or phrase…'
+                  : 'Word, slang, phrase, or sentence… (e.g. no cap, serendipity, 破防)'
+              }
               onSubmit={(val) => {
                 if (val.trim()) void runLookup(val.trim(), { target: targetOverrideState });
               }}
@@ -435,11 +461,14 @@ export function InteractiveApp({
               cached={cached}
               lookupCount={lookupCount}
               theme={theme}
+              compact={isCompact}
             />
           ) : (
             <Box flexDirection="column" paddingX={1}>
-              <Text color={theme.muted}>
-                Press Enter to translate · Press <Text color={theme.accentSoft}>v</Text> to paste from clipboard · <Text color={theme.accentSoft}>Tab</Text> to switch views
+              <Text color={theme.muted} wrap="truncate-end">
+                {isNarrow
+                  ? 'Enter to translate · v paste · Tab views'
+                  : 'Press Enter to translate · Press v to paste from clipboard · Tab to switch views'}
               </Text>
             </Box>
           )}
@@ -451,8 +480,8 @@ export function InteractiveApp({
           flexDirection="column"
           borderStyle="round"
           borderColor={theme.border}
-          paddingX={2}
-          paddingY={1}
+          paddingX={isCompact ? 1 : 2}
+          paddingY={isCompact ? 0 : 1}
         >
           {entries.length === 0 ? (
             <Text color={theme.dim}>
@@ -461,28 +490,28 @@ export function InteractiveApp({
                 : 'No lookup history yet.'}
             </Text>
           ) : (
-            entries.slice(0, 12).map((entry, idx) => {
+            entries.slice(0, visibleListRows).map((entry, idx) => {
               const selected = idx === selectedIdx;
               return (
-                <Box key={entry.id} justifyContent="space-between" width="100%">
-                  <Box gap={1}>
+                <Box key={entry.id} justifyContent="space-between" width="100%" gap={1}>
+                  <Box gap={1} flexShrink={1}>
                     <Text color={selected ? theme.accent : theme.dim}>
                       {selected ? '▸' : ' '}
                     </Text>
                     <Text color={entry.saved ? theme.warning : theme.dim}>
                       {entry.saved ? '★' : '·'}
                     </Text>
-                    <Text color={selected ? theme.text : theme.muted} bold={selected}>
+                    <Text color={selected ? theme.text : theme.muted} bold={selected} wrap="truncate-end">
                       {entry.query}
                     </Text>
-                    <Text color={theme.dim}>
-                      [{entry.kind}] {langShort(entry.sourceLang)}→{langShort(entry.targetLang)}
-                    </Text>
+                    {!isNarrow ? (
+                      <Text color={theme.dim} wrap="truncate-end">
+                        [{entry.kind}] {langShort(entry.sourceLang)}→{langShort(entry.targetLang)}
+                      </Text>
+                    ) : null}
                   </Box>
-                  <Text color={selected ? theme.success : theme.dim}>
-                    {entry.translation.length > 36
-                      ? `${entry.translation.slice(0, 35)}…`
-                      : entry.translation}
+                  <Text color={selected ? theme.success : theme.dim} wrap="truncate-end">
+                    {truncateLine(entry.translation, maxTranslationWidth)}
                   </Text>
                 </Box>
               );
@@ -503,15 +532,17 @@ export function InteractiveApp({
       ) : null}
 
       {/* Keybar */}
-      <Box justifyContent="space-between">
-        <Text color={theme.dim}>
-          {tab === 'translate'
-            ? '[Tab] views · [/] search · [m] model · [v] paste clipboard · [s] save · [y] copy translation · [f] flip · [q] quit'
-            : tab === 'config'
-              ? '[↑/↓] field · [←/→] change · [Enter] select/edit · [m] model · [Tab] views · [q] quit'
-              : '[j/k] move · [Enter] open · [s] save · [d] delete · [y] copy translation · [m] model · [q] quit'}
+      <Box justifyContent="space-between" gap={1}>
+        <Text color={theme.dim} wrap="truncate-end">
+          {keybarText}
         </Text>
-        {status ? <Text color={theme.success}>{status}</Text> : null}
+        {status ? (
+          <Box flexShrink={0}>
+            <Text color={theme.success} wrap="truncate-end">
+              {status}
+            </Text>
+          </Box>
+        ) : null}
       </Box>
         </>
       )}
