@@ -34,6 +34,8 @@ export interface UpdateConfig {
   repo: string;
 }
 
+export type ReasoningEffort = '' | 'none' | 'minimal' | 'low' | 'medium' | 'high';
+
 export interface EzdictConfig {
   provider: ProviderPreset;
   protocol: Protocol;
@@ -41,6 +43,7 @@ export interface EzdictConfig {
   apiKey: string;
   apiKeyEnv: string;
   model: string;
+  reasoningEffort: ReasoningEffort;
   temperature: number;
   timeoutMs: number;
   nativeLang: string;

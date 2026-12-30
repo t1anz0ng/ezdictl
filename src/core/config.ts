@@ -122,6 +122,7 @@ export function createDefaultConfig(provider: ProviderPreset = 'openai'): Ezdict
     apiKey: preset.apiKey,
     apiKeyEnv: preset.apiKeyEnv,
     model: preset.model,
+    reasoningEffort: '',
     temperature: 0.2,
     timeoutMs: 30_000,
     nativeLang: 'zh-CN',

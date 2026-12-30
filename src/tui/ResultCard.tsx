@@ -5,6 +5,7 @@ import type { ThemePalette } from './theme';
 
 interface ResultCardProps {
   result: TranslationResult | null;
+  partialResult?: Partial<TranslationResult> | null;
   query: string;
   loading?: boolean;
   streamPreview?: string;
@@ -18,6 +19,7 @@ interface ResultCardProps {
 
 export function ResultCard({
   result,
+  partialResult = null,
   query,
   loading = false,
   streamPreview = '',
@@ -47,7 +49,29 @@ export function ResultCard({
     );
   }
 
-  if (loading && !result) {
+  const activeResult: TranslationResult | null =
+    result ??
+    (partialResult?.translation || (partialResult?.meanings && partialResult.meanings.length > 0)
+      ? {
+          query,
+          sourceLang: partialResult.sourceLang ?? 'en',
+          targetLang: partialResult.targetLang ?? 'zh-CN',
+          kind: partialResult.kind ?? 'word',
+          register: partialResult.register,
+          phonetic: partialResult.phonetic,
+          translation: partialResult.translation || streamPreview || '…',
+          meanings: partialResult.meanings ?? [],
+          nuance: partialResult.nuance,
+          origin: partialResult.origin,
+          toneWarning: partialResult.toneWarning,
+          examples: partialResult.examples ?? [],
+          synonyms: partialResult.synonyms ?? [],
+          antonyms: partialResult.antonyms ?? [],
+          related: partialResult.related ?? [],
+        }
+      : null);
+
+  if (loading && !activeResult) {
     return (
       <Box
         flexDirection="column"
@@ -60,7 +84,7 @@ export function ResultCard({
           <Text color={theme.text} bold>
             {query}
           </Text>
-          <Spinner color={theme.accent} label={streamPreview ? 'Refining…' : 'Translating…'} />
+          <Spinner color={theme.accent} label={streamPreview ? 'Streaming…' : 'Translating…'} />
         </Box>
         {streamPreview ? (
           <Box marginTop={1}>
@@ -73,12 +97,15 @@ export function ResultCard({
     );
   }
 
-  if (!result) return null;
+  if (!activeResult) return null;
+
+  const isStreaming = loading && !result;
+  const shown = activeResult;
 
   const kindColor =
-    result.kind === 'slang'
+    shown.kind === 'slang'
       ? theme.posColors.slang ?? theme.accent
-      : result.kind === 'idiom'
+      : shown.kind === 'idiom'
         ? theme.posColors.idiom ?? theme.accentSoft
         : theme.info;
 
@@ -86,7 +113,7 @@ export function ResultCard({
     <Box
       flexDirection="column"
       borderStyle="round"
-      borderColor={saved ? theme.warning : theme.border}
+      borderColor={isStreaming ? theme.borderFocus : saved ? theme.warning : theme.border}
       paddingX={2}
       paddingY={1}
       gap={compact ? 0 : 1}
@@ -96,16 +123,16 @@ export function ResultCard({
         <Box justifyContent="space-between" width="100%">
           <Box gap={1} flexWrap="wrap">
             <Text color={theme.text} bold>
-              {result.normalized || result.query}
+              {shown.normalized || shown.query}
             </Text>
-            {result.phonetic ? <Text color={theme.dim}>{result.phonetic}</Text> : null}
+            {shown.phonetic ? <Text color={theme.dim}>{shown.phonetic}</Text> : null}
           </Box>
           <Box gap={1}>
             <Text color={kindColor} bold>
-              [{result.kind}]
+              [{shown.kind}]
             </Text>
-            {result.register && result.register !== 'neutral' ? (
-              <Text color={theme.muted}>· {result.register}</Text>
+            {shown.register && shown.register !== 'neutral' ? (
+              <Text color={theme.muted}>· {shown.register}</Text>
             ) : null}
           </Box>
         </Box>
@@ -116,15 +143,16 @@ export function ResultCard({
             ▎{' '}
           </Text>
           <Text color={theme.success} bold>
-            {result.translation}
+            {shown.translation}
+            {isStreaming ? ' ▎' : ''}
           </Text>
         </Box>
       </Box>
 
       {/* Definitions */}
-      {result.meanings.length > 0 ? (
+      {shown.meanings.length > 0 ? (
         <Box flexDirection="column" marginTop={compact ? 1 : 0}>
-          {result.meanings.map((m, idx) => {
+          {shown.meanings.map((m, idx) => {
             const posColor = theme.posColors[m.partOfSpeech.toLowerCase()] ?? theme.accentSoft;
             return (
               <Box key={`${idx}-${m.partOfSpeech}`} gap={1}>
@@ -146,39 +174,39 @@ export function ResultCard({
       ) : null}
 
       {/* Nuance & Origin */}
-      {result.nuance || result.origin || result.toneWarning ? (
+      {shown.nuance || shown.origin || shown.toneWarning ? (
         <Box flexDirection="column" marginTop={compact ? 1 : 0}>
-          {result.nuance ? (
+          {shown.nuance ? (
             <Text color={theme.muted}>
               <Text color={theme.accentSoft} bold>
                 Nuance  
               </Text>
-              {result.nuance}
+              {shown.nuance}
             </Text>
           ) : null}
-          {result.origin ? (
+          {shown.origin ? (
             <Text color={theme.muted}>
               <Text color={theme.info} bold>
                 Origin  
               </Text>
-              {result.origin}
+              {shown.origin}
             </Text>
           ) : null}
-          {result.toneWarning ? (
+          {shown.toneWarning ? (
             <Text color={theme.warning}>
-              ⚠ {result.toneWarning}
+              ⚠ {shown.toneWarning}
             </Text>
           ) : null}
         </Box>
       ) : null}
 
       {/* Examples */}
-      {result.examples.length > 0 ? (
+      {shown.examples.length > 0 ? (
         <Box flexDirection="column" marginTop={compact ? 1 : 0}>
           <Text color={theme.dim} bold>
             Examples
           </Text>
-          {result.examples.map((ex, idx) => (
+          {shown.examples.map((ex, idx) => (
             <Box key={idx} flexDirection="column" marginLeft={1}>
               <Text color={theme.text}>
                 <Text color={theme.dim}>{idx + 1}. </Text>
@@ -192,24 +220,24 @@ export function ResultCard({
       ) : null}
 
       {/* Synonyms / Antonyms / Related */}
-      {result.synonyms.length > 0 || result.antonyms.length > 0 || result.related.length > 0 ? (
+      {shown.synonyms.length > 0 || shown.antonyms.length > 0 || shown.related.length > 0 ? (
         <Box flexDirection="column" marginTop={compact ? 1 : 0}>
-          {result.synonyms.length > 0 ? (
+          {shown.synonyms.length > 0 ? (
             <Text color={theme.muted}>
               <Text color={theme.success}>≈ </Text>
-              {result.synonyms.join(' · ')}
+              {shown.synonyms.join(' · ')}
             </Text>
           ) : null}
-          {result.antonyms.length > 0 ? (
+          {shown.antonyms.length > 0 ? (
             <Text color={theme.muted}>
               <Text color={theme.danger}>≠ </Text>
-              {result.antonyms.join(' · ')}
+              {shown.antonyms.join(' · ')}
             </Text>
           ) : null}
-          {result.related.length > 0 ? (
+          {shown.related.length > 0 ? (
             <Text color={theme.muted}>
               <Text color={theme.accentSoft}>→ </Text>
-              {result.related.join(' · ')}
+              {shown.related.join(' · ')}
             </Text>
           ) : null}
         </Box>
@@ -217,12 +245,16 @@ export function ResultCard({
 
       {/* Footer metadata */}
       <Box justifyContent="space-between" marginTop={compact ? 1 : 0}>
+        {isStreaming ? (
+          <Spinner color={theme.accent} label="Streaming…" />
+        ) : (
+          <Text color={theme.dim}>
+            {cached ? 'cached' : `${shown.latencyMs ?? 0}ms`}
+            {lookupCount > 1 ? ` · ×${lookupCount}` : ''}
+          </Text>
+        )}
         <Text color={theme.dim}>
-          {cached ? 'cached' : `${result.latencyMs ?? 0}ms`}
-          {lookupCount > 1 ? ` · ×${lookupCount}` : ''}
-        </Text>
-        <Text color={theme.dim}>
-          {result.model ?? ''}
+          {shown.model ?? ''}
         </Text>
       </Box>
     </Box>

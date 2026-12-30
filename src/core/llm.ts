@@ -15,8 +15,13 @@ export interface TranslateRequest {
   targetLang: string;
   kind: TextKind;
   config: EzdictConfig;
+  fast?: boolean;
   signal?: AbortSignal;
-  onStreamText?: (partialText: string, previewTranslation: string) => void;
+  onStreamText?: (
+    partialText: string,
+    previewTranslation: string,
+    partialResult: Partial<TranslationResult>,
+  ) => void;
 }
 
 function normalizeEndpoint(baseUrl: string, protocol: 'openai' | 'anthropic'): string {
@@ -31,13 +36,115 @@ function normalizeEndpoint(baseUrl: string, protocol: 'openai' | 'anthropic'): s
   return `${trimmed}/v1/chat/completions`;
 }
 
-export function extractPartialTranslation(raw: string): string {
-  const match = raw.match(/"translation"\s*:\s*"((?:\\.|[^"\\])*)/);
-  if (!match || !match[1]) return '';
-  return match[1]
+function unescapeJsonString(raw: string): string {
+  return raw
     .replace(/\\n/g, '\n')
+    .replace(/\\r/g, '')
+    .replace(/\\t/g, '\t')
     .replace(/\\"/g, '"')
     .replace(/\\\\/g, '\\');
+}
+
+function extractJsonStringField(raw: string, key: string): string {
+  const re = new RegExp(`"${key}"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)`);
+  const match = raw.match(re);
+  return match?.[1] ? unescapeJsonString(match[1]) : '';
+}
+
+function extractCompleteObjectsFromArray<T>(raw: string, key: string): T[] {
+  const keyIdx = raw.indexOf(`"${key}"`);
+  if (keyIdx === -1) return [];
+  const startBracket = raw.indexOf('[', keyIdx);
+  if (startBracket === -1) return [];
+  const out: T[] = [];
+  let depth = 0;
+  let inString = false;
+  let escape = false;
+  let objStart = -1;
+
+  for (let i = startBracket + 1; i < raw.length; i++) {
+    const ch = raw[i]!;
+    if (escape) {
+      escape = false;
+      continue;
+    }
+    if (inString) {
+      if (ch === '\\') escape = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{') {
+      if (depth === 0) objStart = i;
+      depth++;
+    } else if (ch === '}') {
+      depth--;
+      if (depth === 0 && objStart !== -1) {
+        try {
+          out.push(JSON.parse(raw.slice(objStart, i + 1)) as T);
+        } catch {
+          // Wait for complete valid object
+        }
+        objStart = -1;
+      }
+    } else if (ch === ']' && depth === 0) {
+      break;
+    }
+  }
+  return out;
+}
+
+function extractCompleteStringsFromArray(raw: string, key: string): string[] {
+  const re = new RegExp(`"${key}"\\s*:\\s*\\[([^\\]]*)\\]`);
+  const match = raw.match(re);
+  if (!match?.[1]) return [];
+  try {
+    const parsed = JSON.parse(`[${match[1]}]`);
+    return Array.isArray(parsed)
+      ? parsed.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function extractPartialTranslation(raw: string): string {
+  return extractJsonStringField(raw, 'translation');
+}
+
+export function parsePartialTranslation(
+  raw: string,
+  meta: Pick<TranslateRequest, 'query' | 'sourceLang' | 'targetLang' | 'kind'>,
+): Partial<TranslationResult> {
+  const translation = extractJsonStringField(raw, 'translation');
+  const phonetic = extractJsonStringField(raw, 'phonetic');
+  const register = extractJsonStringField(raw, 'register');
+  const rawKind = extractJsonStringField(raw, 'kind');
+  const nuance = extractJsonStringField(raw, 'nuance');
+  const origin = extractJsonStringField(raw, 'origin');
+  const toneWarning = extractJsonStringField(raw, 'toneWarning');
+
+  const rawMeanings = extractCompleteObjectsFromArray<Record<string, unknown>>(raw, 'meanings');
+  const rawExamples = extractCompleteObjectsFromArray<Record<string, unknown>>(raw, 'examples');
+
+  return {
+    query: meta.query,
+    sourceLang: meta.sourceLang,
+    targetLang: meta.targetLang,
+    kind: normalizeKind(rawKind, meta.kind),
+    register: register || undefined,
+    phonetic: phonetic || undefined,
+    translation: translation || undefined,
+    meanings: asMeanings(rawMeanings),
+    nuance: nuance || undefined,
+    origin: origin || undefined,
+    toneWarning: toneWarning || undefined,
+    examples: asExamples(rawExamples),
+    synonyms: extractCompleteStringsFromArray(raw, 'synonyms'),
+    antonyms: extractCompleteStringsFromArray(raw, 'antonyms'),
+    related: extractCompleteStringsFromArray(raw, 'related'),
+  };
 }
 
 function stripCodeFences(text: string): string {
@@ -268,12 +375,13 @@ export async function translateWithLLM(req: TranslateRequest): Promise<Translati
     );
   }
 
-  const systemPrompt = buildSystemPrompt(config.prompts, req.kind);
+  const systemPrompt = buildSystemPrompt(config.prompts, req.kind, { fast: req.fast });
   const userPrompt = buildUserPrompt({
     query: req.query,
     sourceLangLabel: langLabel(req.sourceLang),
     targetLangLabel: langLabel(req.targetLang),
     kind: req.kind,
+    fast: req.fast,
   });
 
   const controller = new AbortController();
@@ -301,7 +409,7 @@ export async function translateWithLLM(req: TranslateRequest): Promise<Translati
         },
         body: JSON.stringify({
           model: config.model,
-          max_tokens: 1024,
+          max_tokens: req.fast ? 360 : 760,
           temperature: config.temperature,
           stream: true,
           system: systemPrompt,
@@ -315,18 +423,26 @@ export async function translateWithLLM(req: TranslateRequest): Promise<Translati
       };
       if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
 
+      const payload: Record<string, unknown> = {
+        model: config.model,
+        temperature: config.temperature,
+        max_tokens: req.fast ? 360 : 760,
+        stream: true,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+      };
+      const isReasoningFamily = /(^|\/)(gpt-5|gpt-6|o[134])/i.test(config.model);
+      const effort = config.reasoningEffort || (req.fast && isReasoningFamily ? 'none' : '');
+      if (effort) {
+        payload.reasoning_effort = effort;
+      }
+
       response = await fetch(endpoint, {
         method: 'POST',
         headers,
-        body: JSON.stringify({
-          model: config.model,
-          temperature: config.temperature,
-          stream: true,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userPrompt },
-          ],
-        }),
+        body: JSON.stringify(payload),
         signal: controller.signal,
       });
     }
@@ -341,7 +457,16 @@ export async function translateWithLLM(req: TranslateRequest): Promise<Translati
     let accumulated = '';
     const onDelta = (delta: string) => {
       accumulated += delta;
-      req.onStreamText?.(accumulated, extractPartialTranslation(accumulated));
+      if (req.onStreamText) {
+        const preview = extractPartialTranslation(accumulated);
+        const partial = parsePartialTranslation(accumulated, {
+          query: req.query,
+          sourceLang: req.sourceLang,
+          targetLang: req.targetLang,
+          kind: req.kind,
+        });
+        req.onStreamText(accumulated, preview, partial);
+      }
     };
 
     const fullText =

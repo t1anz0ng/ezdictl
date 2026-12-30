@@ -54,6 +54,7 @@ interface ParsedArgs {
   interactive: boolean;
   save: boolean;
   noCache: boolean;
+  fast: boolean;
   plain: boolean;
   json: boolean;
   colorMode: 'auto' | 'always' | 'never';
@@ -86,6 +87,7 @@ Lookup flags:
   --to <lang>           Override target language (e.g. zh-CN, en, ja, ko)
   -m, --model <name>    Override model for this lookup
   -r, --no-cache        Bypass SQLite cache and query the LLM fresh
+  -F, --fast            Ultra-lean prompt (and skips reasoning on GPT-5/6/o-series)
   --theme <name>        catppuccin | tokyo | github | mono
   --plain               Print compact ANSI card and exit (no Ink live UI)
   --json                Print structured JSON output
@@ -122,6 +124,7 @@ function parseCliArgs(argv: string[]): ParsedArgs {
     interactive: false,
     save: false,
     noCache: false,
+    fast: false,
     plain: false,
     json: false,
     colorMode: 'auto',
@@ -171,6 +174,8 @@ function parseCliArgs(argv: string[]): ParsedArgs {
       out.save = true;
     } else if (arg === '-r' || arg === '--no-cache' || arg === '--refresh') {
       out.noCache = true;
+    } else if (arg === '-F' || arg === '--fast') {
+      out.fast = true;
     } else if (arg === '--plain') {
       out.plain = true;
     } else if (arg === '--json') {
@@ -382,6 +387,7 @@ async function main(): Promise<number> {
           targetLang: detection.targetLang,
           kind: detection.kind,
           config,
+          fast: parsed.fast,
         });
         if (config.storage.saveHistory || parsed.save) {
           const entry = store.record(result, {
@@ -429,6 +435,7 @@ async function main(): Promise<number> {
         targetOverride={parsed.toLang}
         autoSave={parsed.save}
         noCache={parsed.noCache}
+        fast={parsed.fast}
         interactive={parsed.interactive}
         updateBadge={updateBadge}
       />,

@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { createDefaultConfig } from '../src/core/config';
-import { extractPartialTranslation, parseTranslationOutput, translateWithLLM } from '../src/core/llm';
+import {
+  extractPartialTranslation,
+  parsePartialTranslation,
+  parseTranslationOutput,
+  translateWithLLM,
+} from '../src/core/llm';
 
 describe('llm parser and streaming client', () => {
   test('parses fenced JSON cleanly and extracts partial stream preview', () => {
@@ -16,6 +21,17 @@ describe('llm parser and streaming client', () => {
     expect(result.synonyms).toEqual(['for real']);
 
     expect(extractPartialTranslation('{"translation":"说真')).toBe('说真');
+
+    const partial = parsePartialTranslation(
+      '{"translation":"说真的","phonetic":"/noʊ kæp/","kind":"slang","meanings":[{"partOfSpeech":"slang","gloss":"认真地说"}],"examples":[{"source":"No cap","target":"说真的"',
+      { query: 'no cap', sourceLang: 'en', targetLang: 'zh-CN', kind: 'phrase' },
+    );
+    expect(partial.translation).toBe('说真的');
+    expect(partial.phonetic).toBe('/noʊ kæp/');
+    expect(partial.kind).toBe('slang');
+    expect(partial.meanings).toEqual([{ partOfSpeech: 'slang', gloss: '认真地说' }]);
+    // Incomplete example object is withheld until closing brace arrives
+    expect(partial.examples).toEqual([]);
   });
 
   test('falls back gracefully when model returns plain prose', () => {

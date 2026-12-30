@@ -18,6 +18,7 @@ interface LookupAppProps {
   targetOverride?: string;
   autoSave?: boolean;
   noCache?: boolean;
+  fast?: boolean;
   interactive?: boolean;
   updateBadge?: string;
 }
@@ -30,6 +31,7 @@ export function LookupApp({
   targetOverride,
   autoSave = false,
   noCache = false,
+  fast = false,
   interactive = false,
   updateBadge,
 }: LookupAppProps) {
@@ -41,6 +43,7 @@ export function LookupApp({
   const [sourceLang, setSourceLang] = useState<string>('en');
   const [activeTarget, setActiveTarget] = useState<string>(targetOverride ?? config.nativeLang);
   const [result, setResult] = useState<TranslationResult | null>(null);
+  const [partialResult, setPartialResult] = useState<Partial<TranslationResult> | null>(null);
   const [streamPreview, setStreamPreview] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -73,6 +76,7 @@ export function LookupApp({
       setActiveTarget(detection.targetLang);
       setError(null);
       setStreamPreview('');
+      setPartialResult(null);
       setStatus('');
 
       if (!opts.bypassCache && !noCache) {
@@ -104,9 +108,11 @@ export function LookupApp({
           targetLang: detection.targetLang,
           kind: detection.kind,
           config,
+          fast,
           signal: controller.signal,
-          onStreamText: (_full, preview) => {
+          onStreamText: (_full, preview, partial) => {
             if (preview) setStreamPreview(preview);
+            if (partial) setPartialResult(partial);
           },
         });
 
@@ -124,6 +130,7 @@ export function LookupApp({
         }
 
         setResult(res);
+        setPartialResult(null);
         setSaved(entrySaved);
         setLookupCount(count);
         setLoading(false);
@@ -204,6 +211,7 @@ export function LookupApp({
       <Box marginTop={0}>
         <ResultCard
           result={result}
+          partialResult={partialResult}
           query={query}
           loading={loading}
           streamPreview={streamPreview}

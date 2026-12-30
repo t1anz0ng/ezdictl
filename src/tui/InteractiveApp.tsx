@@ -46,6 +46,7 @@ export function InteractiveApp({
   const [sourceLang, setSourceLang] = useState('en');
   const [activeTarget, setActiveTarget] = useState(targetOverride ?? config.nativeLang);
   const [result, setResult] = useState<TranslationResult | null>(null);
+  const [partialResult, setPartialResult] = useState<Partial<TranslationResult> | null>(null);
   const [streamPreview, setStreamPreview] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -103,6 +104,7 @@ export function InteractiveApp({
       setError(null);
       setStatus('');
       setStreamPreview('');
+      setPartialResult(null);
 
       if (!opts.bypassCache) {
         const hit = store.getCached(cleaned, detection.targetLang);
@@ -130,8 +132,9 @@ export function InteractiveApp({
           kind: detection.kind,
           config: effectiveConfig,
           signal: controller.signal,
-          onStreamText: (_full, preview) => {
+          onStreamText: (_full, preview, partial) => {
             if (preview) setStreamPreview(preview);
+            if (partial) setPartialResult(partial);
           },
         });
         if (controller.signal.aborted) return;
@@ -144,6 +147,7 @@ export function InteractiveApp({
           count = entry.lookupCount;
         }
         setResult(res);
+        setPartialResult(null);
         setSaved(entrySaved);
         setLookupCount(count);
         setLoading(false);
@@ -376,6 +380,7 @@ export function InteractiveApp({
           {result || loading || error ? (
             <ResultCard
               result={result}
+              partialResult={partialResult}
               query={input}
               loading={loading}
               streamPreview={streamPreview}

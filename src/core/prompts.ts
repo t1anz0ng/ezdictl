@@ -13,24 +13,36 @@ export const DEFAULT_PROMPTS: PromptConfig = {
   sentence: 'Deliver a natural, idiomatic translation first. Briefly note key idioms, tone, or phrasing choices in nuance, and offer 1-2 alternative phrasings in related.',
 };
 
-const JSON_SCHEMA_GUIDE = `Return ONLY a JSON object with these exact keys:
+const JSON_SCHEMA_GUIDE = `Return ONLY a JSON object with these keys in this exact order (put "translation" first):
 {
-  "normalized": "canonical form or corrected spelling if helpful, else same as query",
+  "translation": "primary concise translation in target language",
+  "phonetic": "IPA for English or pinyin for Chinese (empty string if sentence)",
   "kind": "word | slang | idiom | phrase | sentence",
   "register": "neutral | casual | formal | internet | workplace | literary | rude",
-  "phonetic": "IPA for English or pinyin for Chinese (empty string if sentence)",
-  "translation": "primary concise translation in target language",
-  "meanings": [{ "partOfSpeech": "n./v./adj./slang/idiom/etc.", "gloss": "definition in target language", "literal": "optional literal meaning" }],
-  "nuance": "1-2 concise sentences explaining subtle meaning, tone, or usage context",
-  "origin": "optional brief etymology or meme origin for slang/idioms (omit if trivial)",
+  "meanings": [{ "partOfSpeech": "n./v./adj./slang/idiom", "gloss": "concise definition in target language" }],
+  "nuance": "1 concise sentence explaining subtle meaning, tone, or usage context",
+  "origin": "optional brief origin for slang/idioms (omit if trivial)",
   "toneWarning": "optional warning if sarcastic, dated, offensive, or NSFW (omit if none)",
-  "examples": [{ "source": "example in source language", "target": "natural translation in target language", "note": "optional short tip" }],
-  "synonyms": ["up to 5 concise synonyms or equivalent expressions"],
-  "antonyms": ["up to 3 antonyms when meaningful"],
-  "related": ["up to 4 related phrases, collocations, or alternative translations"]
+  "examples": [{ "source": "natural example in source language", "target": "natural translation in target language" }],
+  "synonyms": ["up to 4 concise equivalents in target language"],
+  "antonyms": ["up to 3 antonyms in target language when meaningful"],
+  "related": ["up to 3 related phrases or collocations"]
 }`;
 
-export function buildSystemPrompt(prompts: PromptConfig, kind: TextKind): string {
+const FAST_SCHEMA_GUIDE = `Fast mode: keep output very brief. Return ONLY a JSON object with keys in this exact order:
+{
+  "translation": "primary concise translation in target language",
+  "phonetic": "IPA or pinyin",
+  "kind": "word | slang | idiom | phrase | sentence",
+  "meanings": [{ "partOfSpeech": "n./v./adj./slang", "gloss": "short gloss in target language" }],
+  "examples": [{ "source": "one short example", "target": "natural translation" }],
+  "synonyms": ["up to 3 equivalents in target language"]
+}`;
+
+export function buildSystemPrompt(prompts: PromptConfig, kind: TextKind, opts: { fast?: boolean } = {}): string {
+  if (opts.fast) {
+    return [prompts.system || DEFAULT_PROMPTS.system, FAST_SCHEMA_GUIDE].join('\n\n');
+  }
   const modeKey = kind === 'idiom' ? 'phrase' : kind;
   const modeHint = prompts[modeKey] || DEFAULT_PROMPTS[modeKey];
   return [prompts.system || DEFAULT_PROMPTS.system, modeHint, JSON_SCHEMA_GUIDE].join('\n\n');
@@ -41,12 +53,16 @@ export function buildUserPrompt(params: {
   sourceLangLabel: string;
   targetLangLabel: string;
   kind: TextKind;
+  fast?: boolean;
 }): string {
+  const limits = params.fast
+    ? 'Keep "meanings" to at most 2 items and "examples" to 1 short item. Write all glosses, synonyms, and antonyms strictly in the target language.'
+    : 'Keep "meanings" to at most 3 items and "examples" to at most 2 items. Omit optional empty fields. Write all glosses, nuance, synonyms, and antonyms strictly in the target language.';
   return [
     `Query: ${params.query}`,
     `Source language: ${params.sourceLangLabel}`,
     `Target language: ${params.targetLangLabel}`,
     `Initial guess: ${params.kind} (correct "kind" in JSON if needed, especially if this is slang or an idiom)`,
-    'Keep "meanings" to at most 4 items and "examples" to at most 3 items. Ensure all glosses, nuance, and translations are written clearly for a fluent bilingual reader.',
+    limits,
   ].join('\n');
 }
