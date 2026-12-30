@@ -1,8 +1,8 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const OUT_DIR = '/tmp/ezdict-gif-frames';
-const OUT_GIF = 'assets/demo-rex-ja.gif';
+const OUT_DIR = '/tmp/ezdict-webp-frames';
+const OUT_WEBP = 'assets/demo-rex-ja.webp';
 const W = 1200;
 const H = 690;
 
@@ -35,20 +35,32 @@ function esc(s: string): string {
     .replace(/"/g, '&quot;');
 }
 
+interface Frame {
+  state: FrameState;
+  durationMs: number;
+}
+
 interface FrameState {
   promptChars: number;
   cursor: boolean;
   showSkill: boolean;
   showCmd: boolean;
-  openingSpinner: number; // -1 hidden, 0..3 spinning
-  splitRatio: number; // 0.0 -> 0.56 (right pane width fraction)
+  openingSpinner: number; // -1 hidden
+  splitRatio: number; // 0.0 -> 0.56
   showDone: boolean;
-  revealStage: number; // 0..9 in right pane
+  transChars: number; // smooth char-by-char translation stream
+  revealStage: number; // 0..9
   streamCursor: boolean;
+  spinIdx: number;
 }
 
 const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧'];
 const PROMPT_TEXT = 'やばい what does this mean?';
+const TRANS_TEXT = 'insane; crazy good; oh no / YIKES';
+
+function easeOutCubic(t: number): number {
+  return 1 - Math.pow(1 - t, 3);
+}
 
 function renderSvg(state: FrameState): string {
   const pad = 20;
@@ -61,7 +73,7 @@ function renderSvg(state: FrameState): string {
   const bodyH = winH - titleH;
 
   const rightRatio = state.splitRatio;
-  const gap = rightRatio > 0.01 ? 2 : 0;
+  const gap = rightRatio > 0.005 ? 2 : 0;
   const rightW = Math.round(winW * rightRatio);
   const leftW = winW - rightW - gap;
   const rightX = winX + leftW + gap;
@@ -79,45 +91,37 @@ function renderSvg(state: FrameState): string {
     </filter>
   </defs>`);
 
-  // Outer backdrop
   parts.push(`<rect width="${W}" height="${H}" fill="${C.outerBg}"/>`);
-  // Window shadow + body
   parts.push(`<rect x="${winX}" y="${winY}" width="${winW}" height="${winH}" rx="14" fill="${C.winBg}" filter="url(#shadow)"/>`);
 
   // Title bar
   parts.push(`<g clip-path="url(#winClip)">`);
   parts.push(`<rect x="${winX}" y="${winY}" width="${winW}" height="${titleH}" fill="${C.chromeBg}"/>`);
   parts.push(`<line x1="${winX}" y1="${bodyY}" x2="${winX + winW}" y2="${bodyY}" stroke="${C.border}" stroke-width="1"/>`);
-  // Traffic lights
   parts.push(`<circle cx="${winX + 24}" cy="${winY + 22}" r="6.5" fill="#F38BA8"/>`);
   parts.push(`<circle cx="${winX + 46}" cy="${winY + 22}" r="6.5" fill="#F9E2AF"/>`);
   parts.push(`<circle cx="${winX + 68}" cy="${winY + 22}" r="6.5" fill="#A6E3A1"/>`);
-  // Title center
   parts.push(`<text x="${winX + winW / 2}" y="${winY + 27}" text-anchor="middle" font-family="${FONT}" font-size="13.5" fill="${C.muted}">Rex  ·  workspace  ·  ${rightRatio > 0.05 ? 'agent  |  ezdict' : 'agent'}</text>`);
 
   // LEFT PANE (AI agent session)
   parts.push(`<g clip-path="url(#leftClip)">`);
   parts.push(`<rect x="${winX}" y="${bodyY}" width="${leftW}" height="${bodyH}" fill="${C.paneBg}"/>`);
-  // Pane label bar
   const lpX = winX + 28;
   let y = bodyY + 34;
   parts.push(`<text x="${lpX}" y="${y}" font-family="${FONT}" font-size="12" font-weight="bold" fill="${C.dim}">AGENT SESSION</text>`);
   parts.push(`<line x1="${lpX}" y1="${y + 10}" x2="${winX + leftW - 28}" y2="${y + 10}" stroke="${C.border}" stroke-width="1"/>`);
 
-  // Skill tip banner
   y += 42;
   parts.push(`<text x="${lpX}" y="${y}" font-family="${FONT}" font-size="12.5" fill="${C.dim}">skill loaded:</text>`);
   parts.push(`<text x="${lpX + 106}" y="${y}" font-family="${FONT}" font-size="12.5" fill="${C.accent}">ezdict</text>`);
   parts.push(`<text x="${lpX + 162}" y="${y}" font-family="${FONT}" font-size="12.5" fill="${C.dim}">(ezdict skill install)</text>`);
 
-  // User prompt
   y += 44;
   parts.push(`<rect x="${lpX - 10}" y="${y - 24}" width="${Math.max(120, leftW - 36)}" height="40" rx="8" fill="#252538" stroke="${C.border}" stroke-width="1"/>`);
   parts.push(`<text x="${lpX + 4}" y="${y + 2}" font-family="${FONT}" font-size="15.5" font-weight="bold" fill="${C.blue}">❯</text>`);
   const cursorStr = state.cursor && !state.showSkill ? '▎' : '';
   parts.push(`<text x="${lpX + 26}" y="${y + 2}" font-family="${FONT}" font-size="15" fill="${C.text}">${esc(promptShown)}<tspan fill="${C.accent}">${cursorStr}</tspan></text>`);
 
-  // Agent tool call
   if (state.showSkill) {
     y += 58;
     parts.push(`<text x="${lpX}" y="${y}" font-family="${FONT}" font-size="14" font-weight="bold" fill="${C.accent}">◆</text>`);
@@ -147,7 +151,6 @@ function renderSvg(state: FrameState): string {
     y += 20;
     parts.push(`<text x="${lpX + 20}" y="${y}" font-family="${FONT}" font-size="12.5" fill="${C.dim}">directly beside your session.</text>`);
 
-    // Ready prompt below
     y += 58;
     parts.push(`<rect x="${lpX - 10}" y="${y - 24}" width="${Math.max(120, leftW - 36)}" height="40" rx="8" fill="#252538" stroke="${C.border}" stroke-width="1"/>`);
     parts.push(`<text x="${lpX + 4}" y="${y + 2}" font-family="${FONT}" font-size="15.5" font-weight="bold" fill="${C.blue}">❯</text>`);
@@ -156,30 +159,27 @@ function renderSvg(state: FrameState): string {
     }
   }
 
-  // Bottom hint in left pane
   parts.push(`<text x="${lpX}" y="${bodyY + bodyH - 22}" font-family="${FONT}" font-size="11.5" fill="${C.dim}">Rex pane #1 · chat stays clean</text>`);
   parts.push(`</g>`);
 
   // Split divider
-  if (rightRatio > 0.01) {
-    parts.push(`<rect x="${winX + leftW}" y="${bodyY}" width="${gap}" height="${bodyH}" fill="${C.borderFocus}" opacity="0.65"/>`);
+  if (rightRatio > 0.005) {
+    parts.push(`<rect x="${winX + leftW}" y="${bodyY}" width="${gap}" height="${bodyH}" fill="${C.borderFocus}" opacity="0.7"/>`);
   }
 
-  // RIGHT PANE (ezdict Rex split panel!)
-  if (rightW > 40) {
+  // RIGHT PANE (ezdict)
+  if (rightW > 30) {
     parts.push(`<g clip-path="url(#rightClip)">`);
     parts.push(`<rect x="${rightX}" y="${bodyY}" width="${rightW}" height="${bodyH}" fill="#1B1B2A"/>`);
 
     const rpX = rightX + 26;
-    const rpW = Math.max(200, rightW - 52);
+    const rpW = Math.max(200, Math.round(winW * 0.56) - 52); // fixed layout width prevents jitter during slide!
     let ry = bodyY + 34;
 
-    // Header
     parts.push(`<text x="${rpX}" y="${ry}" font-family="${FONT}" font-size="14" font-weight="bold" fill="${C.accent}">◆ ezdict</text>`);
     parts.push(`<text x="${rpX + 86}" y="${ry}" font-family="${FONT}" font-size="14" font-weight="bold" fill="${C.blue}">JA → EN</text>`);
     parts.push(`<text x="${rpX + rpW}" y="${ry}" text-anchor="end" font-family="${FONT}" font-size="12.5" fill="${C.dim}">gpt-4o-mini</text>`);
 
-    // Inner rounded card
     const cardY = ry + 16;
     const cardH = bodyH - 102;
     const isStreaming = state.revealStage > 0 && state.revealStage < 9;
@@ -188,23 +188,20 @@ function renderSvg(state: FrameState): string {
     const cx = rpX + 22;
     let cy = cardY + 36;
 
-    // Headword + badge
     parts.push(`<text x="${cx}" y="${cy}" font-family="${FONT}" font-size="20" font-weight="bold" fill="${C.text}">やばい</text>`);
     parts.push(`<text x="${cx + 80}" y="${cy}" font-family="${FONT}" font-size="14" fill="${C.dim}">yabai</text>`);
     parts.push(`<text x="${rpX + rpW - 22}" y="${cy}" text-anchor="end" font-family="${FONT}" font-size="13" font-weight="bold" fill="${C.pink}">[slang] · casual</text>`);
 
-    if (state.revealStage === 0) {
+    if (state.revealStage === 0 && state.transChars === 0) {
       cy += 42;
-      parts.push(`<text x="${cx}" y="${cy}" font-family="${FONT}" font-size="14" fill="${C.accent}">⠋ Translating…</text>`);
+      const sp = SPINNER_FRAMES[state.spinIdx % SPINNER_FRAMES.length];
+      parts.push(`<text x="${cx}" y="${cy}" font-family="${FONT}" font-size="14" fill="${C.accent}">${sp} Translating…</text>`);
     }
 
-    if (state.revealStage >= 1) {
+    if (state.transChars > 0) {
       cy += 38;
       parts.push(`<text x="${cx}" y="${cy}" font-family="${FONT}" font-size="16" font-weight="bold" fill="${C.accent}">▎</text>`);
-      const transText =
-        state.revealStage === 1
-          ? 'insane; crazy good'
-          : 'insane; crazy good; oh no / YIKES';
+      const transText = TRANS_TEXT.slice(0, state.transChars);
       const tail = state.revealStage < 9 && state.streamCursor ? ' ▎' : '';
       parts.push(`<text x="${cx + 16}" y="${cy}" font-family="${FONT}" font-size="16" font-weight="bold" fill="${C.green}">${esc(transText)}<tspan fill="${C.accent}">${tail}</tspan></text>`);
     }
@@ -259,24 +256,21 @@ function renderSvg(state: FrameState): string {
 
     if (state.revealStage >= 8) {
       cy += 28;
-      parts.push(`<text x="${cx}" y="${cy}" font-family="${FONT}" font-size="13" fill="${C.muted}"><tspan fill="${C.green}">≈ </tspan>insane · wild · crazy · no way</text>`);
+      parts.push(`<text x="${cx}" y="${cy}" font-family="${FONT}" font-size="13" fill="${C.muted}"><tspan fill="${C.green}">≈ </tspan> insane · wild · crazy · no way</text>`);
       cy += 22;
-      parts.push(`<text x="${cx}" y="${cy}" font-family="${FONT}" font-size="13" fill="${C.muted}"><tspan fill="${C.blue}">→ </tspan>まじやばい · ヤバみ · やばすぎる</text>`);
+      parts.push(`<text x="${cx}" y="${cy}" font-family="${FONT}" font-size="13" fill="${C.muted}"><tspan fill="${C.blue}">→ </tspan> まじやばい · ヤバみ · やばすぎる</text>`);
     }
 
-    // Card footer
     const footY = cardY + cardH - 18;
     if (isStreaming) {
-      const sp = SPINNER_FRAMES[state.revealStage % SPINNER_FRAMES.length];
+      const sp = SPINNER_FRAMES[state.spinIdx % SPINNER_FRAMES.length];
       parts.push(`<text x="${cx}" y="${footY}" font-family="${FONT}" font-size="12" fill="${C.accent}">${sp} Streaming…</text>`);
     } else if (state.revealStage >= 9) {
       parts.push(`<text x="${cx}" y="${footY}" font-family="${FONT}" font-size="12" fill="${C.dim}">264ms</text>`);
       parts.push(`<text x="${rpX + rpW - 22}" y="${footY}" text-anchor="end" font-family="${FONT}" font-size="12" fill="${C.dim}">openrouter/gpt-4o-mini</text>`);
     }
 
-    // Action bar under card
     parts.push(`<text x="${rpX}" y="${bodyY + bodyH - 22}" font-family="${FONT}" font-size="12" fill="${C.dim}"><tspan fill="${C.muted}">[s]</tspan> save  <tspan fill="${C.muted}">[y]</tspan> copy  <tspan fill="${C.muted}">[f]</tspan> flip  <tspan fill="${C.muted}">[r]</tspan> refresh  <tspan fill="${C.muted}">[q]</tspan> quit</text>`);
-
     parts.push(`</g>`);
   }
 
@@ -286,127 +280,101 @@ function renderSvg(state: FrameState): string {
   return parts.join('\n');
 }
 
-function buildFrames(): FrameState[] {
-  const frames: FrameState[] = [];
+function buildTimeline(): Frame[] {
+  const frames: Frame[] = [];
   const totalChars = Array.from(PROMPT_TEXT).length;
+  let spin = 0;
 
-  // Initial pause
-  for (let i = 0; i < 4; i++) {
-    frames.push({
-      promptChars: 0,
-      cursor: i % 2 === 0,
-      showSkill: false,
-      showCmd: false,
-      openingSpinner: -1,
-      splitRatio: 0,
-      showDone: false,
-      revealStage: 0,
-      streamCursor: false,
-    });
-  }
+  // Initial idle blink
+  frames.push({
+    durationMs: 420,
+    state: { promptChars: 0, cursor: true, showSkill: false, showCmd: false, openingSpinner: -1, splitRatio: 0, showDone: false, transChars: 0, revealStage: 0, streamCursor: false, spinIdx: 0 },
+  });
+  frames.push({
+    durationMs: 280,
+    state: { promptChars: 0, cursor: false, showSkill: false, showCmd: false, openingSpinner: -1, splitRatio: 0, showDone: false, transChars: 0, revealStage: 0, streamCursor: false, spinIdx: 0 },
+  });
 
-  // Type query naturally
-  for (let c = 1; c <= totalChars; c += 2) {
+  // Crisp per-character typing (~28fps feel)
+  for (let c = 1; c <= totalChars; c++) {
     frames.push({
-      promptChars: c,
-      cursor: true,
-      showSkill: false,
-      showCmd: false,
-      openingSpinner: -1,
-      splitRatio: 0,
-      showDone: false,
-      revealStage: 0,
-      streamCursor: false,
+      durationMs: c <= 3 ? 85 : 36,
+      state: { promptChars: c, cursor: true, showSkill: false, showCmd: false, openingSpinner: -1, splitRatio: 0, showDone: false, transChars: 0, revealStage: 0, streamCursor: false, spinIdx: 0 },
     });
   }
   frames.push({
-    promptChars: totalChars,
-    cursor: true,
-    showSkill: false,
-    showCmd: false,
-    openingSpinner: -1,
-    splitRatio: 0,
-    showDone: false,
-    revealStage: 0,
-    streamCursor: false,
+    durationMs: 240,
+    state: { promptChars: totalChars, cursor: true, showSkill: false, showCmd: false, openingSpinner: -1, splitRatio: 0, showDone: false, transChars: 0, revealStage: 0, streamCursor: false, spinIdx: 0 },
   });
 
-  // Agent calls skill
-  for (let i = 0; i < 3; i++) {
+  // Agent invokes skill
+  frames.push({
+    durationMs: 260,
+    state: { promptChars: totalChars, cursor: false, showSkill: true, showCmd: false, openingSpinner: -1, splitRatio: 0, showDone: false, transChars: 0, revealStage: 0, streamCursor: false, spinIdx: 0 },
+  });
+
+  // Command + smooth spinner (~15fps spinner)
+  for (let i = 0; i < 7; i++) {
     frames.push({
-      promptChars: totalChars,
-      cursor: false,
-      showSkill: true,
-      showCmd: false,
-      openingSpinner: -1,
-      splitRatio: 0,
-      showDone: false,
-      revealStage: 0,
-      streamCursor: false,
+      durationMs: 70,
+      state: { promptChars: totalChars, cursor: false, showSkill: true, showCmd: true, openingSpinner: i, splitRatio: 0, showDone: false, transChars: 0, revealStage: 0, streamCursor: false, spinIdx: spin++ },
     });
   }
 
-  // Shows ezdict --rex command + spinner
-  for (let i = 0; i < 5; i++) {
+  // Buttery smooth 30fps cubic-eased Rex split-pane slide reveal (18 frames × 33ms)
+  const slideSteps = 18;
+  for (let i = 1; i <= slideSteps; i++) {
+    const ratio = 0.56 * easeOutCubic(i / slideSteps);
     frames.push({
-      promptChars: totalChars,
-      cursor: false,
-      showSkill: true,
-      showCmd: true,
-      openingSpinner: i,
-      splitRatio: 0,
-      showDone: false,
-      revealStage: 0,
-      streamCursor: false,
-    });
-  }
-
-  // Smoothly open Rex right split pane (eased 0 -> 0.56)
-  const ratios = [0.14, 0.30, 0.44, 0.52, 0.56];
-  for (const r of ratios) {
-    frames.push({
-      promptChars: totalChars,
-      cursor: false,
-      showSkill: true,
-      showCmd: true,
-      openingSpinner: -1,
-      splitRatio: r,
-      showDone: r >= 0.52,
-      revealStage: 0,
-      streamCursor: true,
-    });
-  }
-
-  // Progressive streaming card stages
-  for (let stage = 1; stage <= 8; stage++) {
-    const repeats = stage === 1 || stage === 3 ? 3 : 2;
-    for (let k = 0; k < repeats; k++) {
-      frames.push({
+      durationMs: 33,
+      state: {
         promptChars: totalChars,
         cursor: false,
         showSkill: true,
         showCmd: true,
         openingSpinner: -1,
-        splitRatio: 0.56,
-        showDone: true,
-        revealStage: stage,
-        streamCursor: k % 2 === 0,
+        splitRatio: ratio,
+        showDone: i >= slideSteps - 4,
+        transChars: 0,
+        revealStage: 0,
+        streamCursor: true,
+        spinIdx: i % 2 === 0 ? spin++ : spin,
+      },
+    });
+  }
+
+  // Brief translating spinner beat
+  for (let i = 0; i < 4; i++) {
+    frames.push({
+      durationMs: 75,
+      state: { promptChars: totalChars, cursor: false, showSkill: true, showCmd: true, openingSpinner: -1, splitRatio: 0.56, showDone: true, transChars: 0, revealStage: 0, streamCursor: true, spinIdx: spin++ },
+    });
+  }
+
+  // Smooth streaming of primary translation (~30fps!)
+  for (let t = 2; t <= TRANS_TEXT.length; t += 2) {
+    frames.push({
+      durationMs: 33,
+      state: { promptChars: totalChars, cursor: false, showSkill: true, showCmd: true, openingSpinner: -1, splitRatio: 0.56, showDone: true, transChars: Math.min(TRANS_TEXT.length, t), revealStage: 1, streamCursor: true, spinIdx: t % 4 === 0 ? spin++ : spin },
+    });
+  }
+
+  // Progressive field reveals with smooth spinner motion
+  for (let stage = 2; stage <= 8; stage++) {
+    const beats = stage === 3 ? 3 : 2;
+    for (let b = 0; b < beats; b++) {
+      frames.push({
+        durationMs: 110,
+        state: { promptChars: totalChars, cursor: false, showSkill: true, showCmd: true, openingSpinner: -1, splitRatio: 0.56, showDone: true, transChars: TRANS_TEXT.length, revealStage: stage, streamCursor: b % 2 === 0, spinIdx: spin++ },
       });
     }
   }
 
-  // Final crisp completed hold (~3.5s at 10fps)
-  for (let i = 0; i < 32; i++) {
+  // Clean static reading hold (~3.6s with gentle cursor blink using only 6 frames!)
+  for (let i = 0; i < 6; i++) {
     frames.push({
-      promptChars: totalChars,
-      cursor: Math.floor(i / 4) % 2 === 0,
-      showSkill: true,
-      showCmd: true,
-      openingSpinner: -1,
-      splitRatio: 0.56,
-      showDone: true,
-      revealStage: 9,
-      streamCursor: false,
+      durationMs: 600,
+      state: { promptChars: totalChars, cursor: i % 2 === 0, showSkill: true, showCmd: true, openingSpinner: -1, splitRatio: 0.56, showDone: true, transChars: TRANS_TEXT.length, revealStage: 9, streamCursor: false, spinIdx: spin },
     });
   }
 
@@ -417,14 +385,15 @@ rmSync(OUT_DIR, { recursive: true, force: true });
 mkdirSync(OUT_DIR, { recursive: true });
 mkdirSync('assets', { recursive: true });
 
-const frames = buildFrames();
-console.log(`Rendering ${frames.length} SVG frames...`);
+const frames = buildTimeline();
+console.log(`Rendering ${frames.length} SVG frames for smooth 30fps animated WebP...`);
 
+const img2webpArgs: string[] = [];
 for (let i = 0; i < frames.length; i++) {
   const num = String(i).padStart(4, '0');
   const svgPath = join(OUT_DIR, `frame-${num}.svg`);
   const pngPath = join(OUT_DIR, `frame-${num}.png`);
-  writeFileSync(svgPath, renderSvg(frames[i]!), 'utf8');
+  writeFileSync(svgPath, renderSvg(frames[i]!.state), 'utf8');
   const proc = Bun.spawnSync(['rsvg-convert', '-o', pngPath, svgPath], {
     stdout: 'ignore',
     stderr: 'pipe',
@@ -433,54 +402,19 @@ for (let i = 0; i < frames.length; i++) {
     console.error(`rsvg-convert failed on frame ${num}:`, proc.stderr.toString('utf8'));
     process.exit(1);
   }
+  img2webpArgs.push('-d', String(frames[i]!.durationMs), '-lossy', '-q', '82', '-m', '4', pngPath);
 }
 
-console.log('Encoding high-quality GIF with ffmpeg...');
-const palette = join(OUT_DIR, 'palette.png');
-const p1 = Bun.spawnSync(
-  [
-    'ffmpeg',
-    '-y',
-    '-framerate',
-    '10',
-    '-i',
-    join(OUT_DIR, 'frame-%04d.png'),
-    '-vf',
-    'palettegen=max_colors=192:stats_mode=diff',
-    palette,
-  ],
-  { stdout: 'ignore', stderr: 'pipe' },
-);
-if (p1.exitCode !== 0) {
-  console.error(p1.stderr.toString('utf8'));
+console.log('Encoding animated WebP with img2webp...');
+const enc = Bun.spawnSync(['img2webp', '-loop', '0', ...img2webpArgs, '-o', OUT_WEBP], {
+  stdout: 'ignore',
+  stderr: 'pipe',
+});
+if (enc.exitCode !== 0) {
+  console.error('img2webp failed:', enc.stderr.toString('utf8'));
   process.exit(1);
 }
 
-const p2 = Bun.spawnSync(
-  [
-    'ffmpeg',
-    '-y',
-    '-framerate',
-    '10',
-    '-i',
-    join(OUT_DIR, 'frame-%04d.png'),
-    '-i',
-    palette,
-    '-lavfi',
-    'paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle',
-    '-loop',
-    '0',
-    OUT_GIF,
-  ],
-  { stdout: 'ignore', stderr: 'pipe' },
-);
-if (p2.exitCode !== 0) {
-  console.error(p2.stderr.toString('utf8'));
-  process.exit(1);
-}
-
-// Keep a final keyframe PNG for quick visual inspection
-const lastPng = join(OUT_DIR, `frame-${String(frames.length - 1).padStart(4, '0')}.png`);
-const lastSize = Bun.file(OUT_GIF).size;
-console.log(`Wrote ${OUT_GIF} (${(lastSize / 1024).toFixed(1)} KiB, ${frames.length} frames @ 10fps)`);
-console.log(`Final frame preview: ${lastPng}`);
+const totalMs = frames.reduce((sum, f) => sum + f.durationMs, 0);
+const size = Bun.file(OUT_WEBP).size;
+console.log(`Wrote ${OUT_WEBP} (${(size / 1024).toFixed(1)} KiB, ${frames.length} frames, ${(totalMs / 1000).toFixed(1)}s loop)`);
