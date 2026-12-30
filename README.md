@@ -15,9 +15,11 @@ A fast, modern terminal dictionary & slang translator inspired by [Easydict](htt
 - **Vocab book & Rex shortcut** — local `bun:sqlite` cache/bookmarks/export + `-c` clipboard and `--rex` split panel.
 - **Single binary & auto-update** — cross-compiled releases with SHA256-verified `ezdict update`.
 
-| German → English (`fremdschämen`) | Vocabulary & recent lookups |
+| Japanese → English (`やばい`) | German → English (`fremdschämen`) |
 | :---: | :---: |
-| ![German to English preview](assets/preview-de.png) | ![Saved vocabulary preview](assets/preview-vocab-intl.png) |
+| ![Japanese to English preview](assets/preview-ja.png) | ![German to English preview](assets/preview-de.png) |
+
+![Saved vocabulary preview](assets/preview-vocab-intl.png)
 
 ## Quick Start
 
@@ -43,6 +45,7 @@ ln -sf "$PWD/dist/ezdict" ~/.local/bin/ezdict
 # Instant lookup (auto-joins words, no quotes needed)
 ezdict no cap
 ezdict fremdschämen
+ezdict やばい
 ezdict no mames
 ezdict serendipity
 

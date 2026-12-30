@@ -144,6 +144,47 @@ export const DEMO_RESULTS: Record<string, TranslationResult> = {
     provider: 'openrouter',
     latencyMs: 271,
   },
+  やばい: {
+    query: 'やばい',
+    normalized: 'やばい',
+    sourceLang: 'ja',
+    targetLang: 'en',
+    kind: 'slang',
+    register: 'casual',
+    phonetic: 'yabai',
+    translation: 'insane; crazy good; oh no / YIKES',
+    definitionEn: 'Slang expressing extreme intensity — either amazingly good or alarmingly bad depending on context.',
+    meanings: [
+      {
+        partOfSpeech: 'slang',
+        gloss: 'amazing, wild, ridiculously good (positive reaction)',
+      },
+      {
+        partOfSpeech: 'adj.',
+        gloss: 'sketchy, dangerous, terrible, or "I’m screwed" (negative)',
+        literal: 'risky / shady (Edo-period underworld slang)',
+      },
+    ],
+    nuance: 'Tone and face do all the work: the exact same word can praise incredible ramen or panic about a missed deadline.',
+    origin: 'From Edo-period slang "yaba" (a dangerous/unlucky spot), popularized nationwide by youth culture and anime.',
+    toneWarning: 'Very casual — use "すごい" (amazing) or "大変だ" (serious) in polite or workplace Japanese.',
+    examples: [
+      {
+        source: 'このラーメン、まじでやばい！',
+        target: 'This ramen is seriously insane!',
+      },
+      {
+        source: 'やばい、終電逃した。',
+        target: 'Crap, I missed the last train.',
+      },
+    ],
+    synonyms: ['insane', 'wild', 'crazy', 'no way'],
+    antonyms: ['mild', 'meh', 'no big deal'],
+    related: ['まじやばい', 'ヤバみ', 'やばすぎる'],
+    model: 'gpt-4o-mini',
+    provider: 'openrouter',
+    latencyMs: 264,
+  },
   破防: {
     query: '破防',
     normalized: '破防',

@@ -62,6 +62,12 @@ rm -f /tmp/ezdict-preview-auto.sh
   "${FREEZE_ARGS[@]}"
 
 "$FREEZE_BIN" \
+  --execute "$EZDICT_BIN --demo 'やばい' --color" \
+  --output assets/preview-ja.png \
+  --width 960 \
+  "${FREEZE_ARGS[@]}"
+
+"$FREEZE_BIN" \
   --execute "$EZDICT_BIN --demo 'no mames' --color" \
   --output assets/preview-es.png \
   --width 960 \
