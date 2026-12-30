@@ -30,3 +30,42 @@ export function truncateLine(text: string, maxWidth: number): string {
   if (limit <= 1) return '…';
   return `${text.slice(0, limit - 1)}…`;
 }
+
+/**
+ * Fold long or multi-line pasted text into a compact single-line badge for display
+ * while keeping the original text intact for translation.
+ */
+export function formatPastedBadge(text: string, maxWidth: number): string | null {
+  const normalized = text.replace(/\r\n/g, '\n');
+  const lines = normalized.split('\n');
+  const isMultiLine = lines.length > 1;
+  const isLong = normalized.length > 80;
+  if (!isMultiLine && !isLong) return null;
+
+  const meta = isMultiLine ? `${lines.length} lines` : `${normalized.length} chars`;
+  const base = `[Pasted · ${meta}]`;
+  const limit = Math.max(0, Math.floor(maxWidth));
+  if (limit === 0 || limit <= base.length + 6) {
+    return limit > 0 ? truncateLine(base, limit) : '';
+  }
+
+  const firstLine = (lines.find((l) => l.trim().length > 0) ?? '').trim().replace(/\s+/g, ' ');
+  if (!firstLine) return base;
+
+  const prefix = `[Pasted · ${meta} · "`;
+  const suffix = '"]';
+  const snippetBudget = limit - prefix.length - suffix.length;
+  if (snippetBudget <= 3) return base;
+
+  return `${prefix}${truncateLine(firstLine, snippetBudget)}${suffix}`;
+}
+
+/**
+ * Format a headword query safely on a single line for ResultCard headers.
+ */
+export function formatHeadword(query: string, maxWidth: number): string {
+  const badge = formatPastedBadge(query, maxWidth);
+  if (badge) return badge;
+  const single = query.replace(/\s+/g, ' ').trim();
+  return truncateLine(single, maxWidth);
+}

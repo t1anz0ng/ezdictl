@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { fitModelLabel, truncateLine } from '../src/tui/format';
+import { fitModelLabel, formatHeadword, formatPastedBadge, truncateLine } from '../src/tui/format';
 
 describe('tui formatting helpers', () => {
   test('fitModelLabel keeps full provider/model when there is space', () => {
@@ -19,5 +19,21 @@ describe('tui formatting helpers', () => {
     expect(truncateLine('a very long translation text', 10)).toBe('a very lo…');
     expect(truncateLine('abc', 1)).toBe('…');
     expect(truncateLine('abc', 0)).toBe('');
+  });
+
+  test('formatPastedBadge folds long and multi-line inputs', () => {
+    expect(formatPastedBadge('hello world', 40)).toBeNull();
+    expect(formatPastedBadge('line one\nline two\nline three', 50)).toBe(
+      '[Pasted · 3 lines · "line one"]',
+    );
+    expect(formatPastedBadge('line one\nline two\nline three', 22)).toBe(
+      '[Pasted · 3 lines]',
+    );
+    const longLine = 'a'.repeat(120);
+    expect(formatPastedBadge(longLine, 26)).toBe('[Pasted · 120 chars]');
+    expect(formatHeadword('line one\nline two', 40)).toBe(
+      '[Pasted · 2 lines · "line one"]',
+    );
+    expect(formatHeadword('serendipity', 20)).toBe('serendipity');
   });
 });

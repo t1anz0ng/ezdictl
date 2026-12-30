@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Text, useApp, useInput } from 'ink';
-import { readClipboard, writeClipboard } from '../core/clipboard';
+import { readClipboard, readClipboardImage, writeClipboard } from '../core/clipboard';
 import { loadRawConfig, saveConfig } from '../core/config';
 import { detectQuery, langShort, pickTargetLang } from '../core/lang';
 import { translateWithLLM } from '../core/llm';
 import { VocabStore } from '../core/store';
-import type { EzdictConfig, TranslationResult, VocabEntry } from '../core/types';
+import type { EzdictConfig, ImageAttachment, TranslationResult, VocabEntry } from '../core/types';
 import { ConfigPanel } from './ConfigPanel';
-import { truncateLine } from './format';
+import { formatPastedBadge, truncateLine } from './format';
 import { Header } from './Header';
 import { LangPicker } from './LangPicker';
 import { ModelPicker } from './ModelPicker';
@@ -50,6 +50,7 @@ export function InteractiveApp({
 
   const [tab, setTab] = useState<Tab>('translate');
   const [input, setInput] = useState(initialQuery);
+  const [images, setImages] = useState<ImageAttachment[]>([]);
   const [inputFocused, setInputFocused] = useState(true);
   const [targetOverrideState, setTargetOverrideState] = useState<string | undefined>(targetOverride);
   const [sourceLang, setSourceLang] = useState('en');
@@ -119,20 +120,27 @@ export function InteractiveApp({
   }, [tab, refreshList]);
 
   const runLookup = useCallback(
-    async (raw: string, opts: { target?: string; bypassCache?: boolean } = {}) => {
+    async (
+      raw: string,
+      opts: { target?: string; bypassCache?: boolean; images?: ImageAttachment[] } = {},
+    ) => {
       const cleaned = raw.trim();
-      if (!cleaned) return;
+      const attachedImages = opts.images ?? [];
+      if (!cleaned && attachedImages.length === 0) return;
 
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
 
-      const detection = detectQuery(cleaned, {
+      const detection = detectQuery(cleaned || 'image', {
         nativeLang: cfg.nativeLang,
         secondaryLang: cfg.secondaryLang,
         sourceOverride: cfg.autoDetect ? undefined : cfg.secondaryLang,
         targetOverride: opts.target ?? (cfg.autoDetect ? undefined : cfg.nativeLang),
       });
+
+      const effectiveQuery =
+        cleaned || attachedImages.map((img) => `[${img.id}]`).join(' ');
 
       setSourceLang(detection.code);
       setActiveTarget(detection.targetLang);
@@ -141,7 +149,7 @@ export function InteractiveApp({
       setStreamPreview('');
       setPartialResult(null);
 
-      if (!opts.bypassCache) {
+      if (!opts.bypassCache && attachedImages.length === 0) {
         const hit = store.getCached(cleaned, detection.targetLang);
         if (hit) {
           setResult(hit.result);
@@ -167,6 +175,7 @@ export function InteractiveApp({
           targetLang: detection.targetLang,
           kind: detection.kind,
           config: cfg,
+          images: attachedImages.length > 0 ? attachedImages : undefined,
           signal: controller.signal,
           onStreamText: (_full, preview, partial) => {
             const now = performance.now();
@@ -182,17 +191,22 @@ export function InteractiveApp({
         });
         if (controller.signal.aborted) return;
 
+        const storedResult: TranslationResult = {
+          ...res,
+          query: res.query || effectiveQuery,
+        };
+
         let entrySaved = false;
         let count = 1;
-        if (cfg.storage.saveHistory) {
-          const entry = store.record(res, { maxHistory: cfg.storage.maxHistory });
+        if (cfg.storage.saveHistory && attachedImages.length === 0) {
+          const entry = store.record(storedResult, { maxHistory: cfg.storage.maxHistory });
           entrySaved = entry.saved;
           count = entry.lookupCount;
         }
-        setResult(res);
+        setResult(storedResult);
         setPartialResult(null);
-        setSourceLang(res.sourceLang);
-        setActiveTarget(res.targetLang);
+        setSourceLang(storedResult.sourceLang);
+        setActiveTarget(storedResult.targetLang);
         setSaved(entrySaved);
         setLookupCount(count);
         setLoading(false);
@@ -261,6 +275,7 @@ export function InteractiveApp({
     if (tab === 'translate') {
       if (keyChar === '/' || keyChar === 'i' || keyChar === 'n') {
         setInput('');
+        setImages([]);
         setInputFocused(true);
         return;
       }
@@ -269,7 +284,17 @@ export function InteractiveApp({
           const clip = readClipboard();
           if (clip) {
             setInput(clip);
+            setImages([]);
             void runLookup(clip, { target: targetOverrideState });
+            return;
+          }
+          const imgId = `image${images.length + 1}`;
+          const img = readClipboardImage(imgId);
+          if (img) {
+            const nextImages = [...images, img];
+            setImages(nextImages);
+            setInputFocused(true);
+            setStatus(`Attached [${img.id}] · press Enter`);
           } else {
             setStatus('Clipboard is empty');
           }
@@ -293,14 +318,14 @@ export function InteractiveApp({
         setStatus(writeClipboard(result.translation) ? 'Copied translation' : 'Copy failed');
         return;
       }
-      if (keyChar === 'r' && input.trim()) {
-        void runLookup(input, { target: targetOverrideState, bypassCache: true });
+      if (keyChar === 'r' && (input.trim() || images.length > 0)) {
+        void runLookup(input, { target: targetOverrideState, bypassCache: true, images });
         return;
       }
-      if (keyChar === 'f' && input.trim()) {
+      if (keyChar === 'f' && (input.trim() || images.length > 0)) {
         const flipped = pickTargetLang(activeTarget, cfg.nativeLang, cfg.secondaryLang);
         setTargetOverrideState(flipped);
-        void runLookup(input, { target: flipped });
+        void runLookup(input, { target: flipped, images });
         return;
       }
     }
@@ -433,18 +458,43 @@ export function InteractiveApp({
             <Text color={theme.accent} bold>
               ❯
             </Text>
+            {images.length > 0 ? (
+              <Box gap={1} flexShrink={0}>
+                {images.map((img) => (
+                  <Text key={img.id} color={theme.warning} bold>
+                    [{img.id}]
+                  </Text>
+                ))}
+              </Box>
+            ) : null}
             <TextInput
               value={input}
               onChange={setInput}
               focus={inputFocused}
               theme={theme}
+              displayOverride={formatPastedBadge(
+                input,
+                Math.max(18, columns - 10 - images.length * 9),
+              )}
               placeholder={
-                isNarrow
-                  ? 'Word, slang, or phrase…'
-                  : 'Word, slang, phrase, or sentence… (e.g. no cap, serendipity, 破防)'
+                images.length > 0
+                  ? 'Press Enter to translate image…'
+                  : isNarrow
+                    ? 'Word, slang, or phrase…'
+                    : 'Word, slang, phrase, or sentence… (e.g. no cap, serendipity, 破防)'
               }
+              onEmptyBackspace={() => {
+                if (images.length > 0) {
+                  setImages((prev) => prev.slice(0, -1));
+                }
+              }}
+              onClearAttachments={() => {
+                if (images.length > 0) setImages([]);
+              }}
               onSubmit={(val) => {
-                if (val.trim()) void runLookup(val.trim(), { target: targetOverrideState });
+                if (val.trim() || images.length > 0) {
+                  void runLookup(val.trim(), { target: targetOverrideState, images });
+                }
               }}
             />
           </Box>
@@ -453,7 +503,7 @@ export function InteractiveApp({
             <ResultCard
               result={result}
               partialResult={partialResult}
-              query={input}
+              query={input.trim() || images.map((img) => `[${img.id}]`).join(' ')}
               loading={loading}
               streamPreview={streamPreview}
               error={error}
@@ -489,34 +539,52 @@ export function InteractiveApp({
                 ? 'No saved words yet. Press [s] after a lookup to bookmark one.'
                 : 'No lookup history yet.'}
             </Text>
-          ) : (
-            entries.slice(0, visibleListRows).map((entry, idx) => {
-              const selected = idx === selectedIdx;
-              return (
-                <Box key={entry.id} justifyContent="space-between" width="100%" gap={1}>
-                  <Box gap={1} flexShrink={1}>
-                    <Text color={selected ? theme.accent : theme.dim}>
-                      {selected ? '▸' : ' '}
-                    </Text>
-                    <Text color={entry.saved ? theme.warning : theme.dim}>
-                      {entry.saved ? '★' : '·'}
-                    </Text>
-                    <Text color={selected ? theme.text : theme.muted} bold={selected} wrap="truncate-end">
-                      {entry.query}
-                    </Text>
-                    {!isNarrow ? (
-                      <Text color={theme.dim} wrap="truncate-end">
-                        [{entry.kind}] {langShort(entry.sourceLang)}→{langShort(entry.targetLang)}
+          ) : (() => {
+            const windowStart = Math.max(
+              0,
+              Math.min(
+                selectedIdx - Math.floor(visibleListRows / 2),
+                Math.max(0, entries.length - visibleListRows),
+              ),
+            );
+            const windowEntries = entries.slice(windowStart, windowStart + visibleListRows);
+            return (
+              <>
+                {windowEntries.map((entry, offset) => {
+                  const idx = windowStart + offset;
+                  const selected = idx === selectedIdx;
+                  return (
+                    <Box key={entry.id} justifyContent="space-between" width="100%" gap={1}>
+                      <Box gap={1} flexShrink={1}>
+                        <Text color={selected ? theme.accent : theme.dim}>
+                          {selected ? '▸' : ' '}
+                        </Text>
+                        <Text color={entry.saved ? theme.warning : theme.dim}>
+                          {entry.saved ? '★' : '·'}
+                        </Text>
+                        <Text color={selected ? theme.text : theme.muted} bold={selected} wrap="truncate-end">
+                          {entry.query}
+                        </Text>
+                        {!isNarrow ? (
+                          <Text color={theme.dim} wrap="truncate-end">
+                            [{entry.kind}] {langShort(entry.sourceLang)}→{langShort(entry.targetLang)}
+                          </Text>
+                        ) : null}
+                      </Box>
+                      <Text color={selected ? theme.success : theme.dim} wrap="truncate-end">
+                        {truncateLine(entry.translation, maxTranslationWidth)}
                       </Text>
-                    ) : null}
-                  </Box>
-                  <Text color={selected ? theme.success : theme.dim} wrap="truncate-end">
-                    {truncateLine(entry.translation, maxTranslationWidth)}
+                    </Box>
+                  );
+                })}
+                {entries.length > visibleListRows ? (
+                  <Text color={theme.dim}>
+                    {windowStart + 1}–{Math.min(windowStart + visibleListRows, entries.length)} of {entries.length}
                   </Text>
-                </Box>
-              );
-            })
-          )}
+                ) : null}
+              </>
+            );
+          })()}
         </Box>
       ) : null}
 

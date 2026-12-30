@@ -59,15 +59,23 @@ export function buildUserPrompt(params: {
   targetLangLabel: string;
   kind: TextKind;
   fast?: boolean;
+  imageCount?: number;
 }): string {
   const limits = params.fast
     ? 'Keep "meanings" to at most 2 items and "examples" to 1 short item. Write all glosses, synonyms, and antonyms strictly in the target language.'
     : 'Keep "meanings" to at most 3 items and "examples" to at most 2 items. Omit optional empty fields. Write examples.source in the TRUE source language (do NOT pretend romanized Chinese/Japanese slang is English). Write all glosses, nuance, synonyms, and antonyms strictly in the target language.';
+  const imageHint =
+    params.imageCount && params.imageCount > 0
+      ? `Attached images: ${params.imageCount}. Read the main text/word/phrase from the image(s) and translate it into ${params.targetLangLabel}. Put the extracted text in "normalized" if helpful.`
+      : '';
   return [
-    `Query: ${params.query}`,
+    params.query ? `Query: ${params.query}` : 'Query: (see attached image)',
+    imageHint,
     `Initial source guess: ${params.sourceLangLabel} (correct "sourceLang" if the query is actually romanized slang from another language, e.g. Chinese pinyin or Japanese romaji)`,
     `Target language: ${params.targetLangLabel}`,
     `Initial kind guess: ${params.kind} (correct "kind" in JSON if needed, especially if this is slang or an idiom)`,
     limits,
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 }

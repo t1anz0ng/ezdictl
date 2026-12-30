@@ -7,9 +7,12 @@ interface TextInputProps {
   onChange: (value: string) => void;
   onSubmit: (value: string) => void;
   placeholder?: string;
+  displayOverride?: string | null;
   focus?: boolean;
   mask?: boolean;
   theme: ThemePalette;
+  onEmptyBackspace?: () => void;
+  onClearAttachments?: () => void;
 }
 
 export function TextInput({
@@ -17,9 +20,12 @@ export function TextInput({
   onChange,
   onSubmit,
   placeholder = '',
+  displayOverride = null,
   focus = true,
   mask = false,
   theme,
+  onEmptyBackspace,
+  onClearAttachments,
 }: TextInputProps) {
   const [cursor, setCursor] = useState(value.length);
 
@@ -50,11 +56,22 @@ export function TextInput({
         return;
       }
       if (key.ctrl && input === 'u') {
+        if (displayOverride) {
+          onChange('');
+          setCursor(0);
+          return;
+        }
         onChange(value.slice(cursor));
         setCursor(0);
+        if (!value) onClearAttachments?.();
         return;
       }
       if (key.ctrl && input === 'w') {
+        if (displayOverride) {
+          onChange('');
+          setCursor(0);
+          return;
+        }
         const before = value.slice(0, cursor).replace(/\s+$/, '');
         const cut = before.lastIndexOf(' ') + 1;
         onChange(value.slice(0, cut) + value.slice(cursor));
@@ -62,10 +79,17 @@ export function TextInput({
         return;
       }
       if (key.backspace || key.delete) {
+        if (displayOverride) {
+          onChange('');
+          setCursor(0);
+          return;
+        }
         if (cursor > 0) {
           const next = value.slice(0, cursor - 1) + value.slice(cursor);
           onChange(next);
           setCursor(cursor - 1);
+        } else if (!value) {
+          onEmptyBackspace?.();
         }
         return;
       }
@@ -83,9 +107,20 @@ export function TextInput({
 
   if (!value) {
     return (
-      <Text>
+      <Text wrap="truncate-end">
         {focus ? <Text color={theme.accent}>▎</Text> : null}
         <Text color={theme.dim}>{placeholder}</Text>
+      </Text>
+    );
+  }
+
+  if (displayOverride) {
+    return (
+      <Text wrap="truncate-end">
+        <Text color={theme.info} bold>
+          {displayOverride}
+        </Text>
+        {focus ? <Text color={theme.accent}>▎</Text> : null}
       </Text>
     );
   }

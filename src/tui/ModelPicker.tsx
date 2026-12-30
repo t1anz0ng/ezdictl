@@ -4,8 +4,9 @@ import { fetchAvailableModels, filterModels, type ModelMetadata } from '../core/
 import type { EzdictConfig } from '../core/types';
 import { Spinner } from './Spinner';
 import { getTheme } from './theme';
+import { useTerminalSize } from './useTerminalSize';
 
-const VISIBLE_ROWS = 10;
+const MAX_VISIBLE_ROWS = 10;
 
 interface ModelPickerProps {
   config: EzdictConfig;
@@ -15,6 +16,10 @@ interface ModelPickerProps {
 
 export function ModelPicker({ config, onSelect, onCancel }: ModelPickerProps) {
   const theme = getTheme(config.theme);
+  const { columns, rows } = useTerminalSize();
+  const isCompact = columns < 72 || rows < 28;
+  const isNarrow = columns < 62;
+  const visibleRows = Math.max(3, Math.min(MAX_VISIBLE_ROWS, rows - (isCompact ? 11 : 14)));
   const [models, setModels] = useState<string[]>([config.model]);
   const [meta, setMeta] = useState<Record<string, ModelMetadata>>({});
   const [source, setSource] = useState<'loading' | 'live' | 'preset'>('loading');
@@ -87,39 +92,43 @@ export function ModelPicker({ config, onSelect, onCancel }: ModelPickerProps) {
 
   const windowStart = Math.max(
     0,
-    Math.min(selectedIdx - Math.floor(VISIBLE_ROWS / 2), Math.max(0, items.length - VISIBLE_ROWS)),
+    Math.min(selectedIdx - Math.floor(visibleRows / 2), Math.max(0, items.length - visibleRows)),
   );
-  const windowItems = items.slice(windowStart, windowStart + VISIBLE_ROWS);
+  const windowItems = items.slice(windowStart, windowStart + visibleRows);
 
   return (
     <Box
       flexDirection="column"
       borderStyle="round"
       borderColor={theme.borderFocus}
-      paddingX={2}
-      paddingY={1}
+      paddingX={isCompact ? 1 : 2}
+      paddingY={isCompact ? 0 : 1}
     >
-      <Box justifyContent="space-between" width="100%">
-        <Box gap={1}>
-          <Text color={theme.accent} bold>
+      <Box justifyContent="space-between" width="100%" gap={1}>
+        <Box gap={1} flexShrink={1}>
+          <Text color={theme.accent} bold wrap="truncate-end">
             ◆ Switch model
           </Text>
-          <Text color={theme.dim}>
-            ({config.provider})
-          </Text>
+          {!isNarrow ? (
+            <Text color={theme.dim} wrap="truncate-end">
+              ({config.provider})
+            </Text>
+          ) : null}
         </Box>
         {source === 'loading' ? (
           <Spinner color={theme.accent} label="Loading…" />
         ) : (
-          <Text color={source === 'live' ? theme.success : theme.warning}>
-            {source === 'live' ? `live · ${models.length} models` : `preset · ${models.length} models`}
-          </Text>
+          <Box flexShrink={0}>
+            <Text color={source === 'live' ? theme.success : theme.warning} wrap="truncate-end">
+              {source === 'live' ? `live · ${models.length}` : `preset · ${models.length}`}
+            </Text>
+          </Box>
         )}
       </Box>
 
       {/* Search bar */}
       <Box
-        marginTop={1}
+        marginTop={isCompact ? 0 : 1}
         borderStyle="round"
         borderColor={theme.border}
         paddingX={1}
@@ -129,20 +138,22 @@ export function ModelPicker({ config, onSelect, onCancel }: ModelPickerProps) {
           /
         </Text>
         {search ? (
-          <Text color={theme.text}>
+          <Text color={theme.text} wrap="truncate-end">
             {search}
             <Text color={theme.accent}>▎</Text>
           </Text>
         ) : (
-          <Text>
+          <Text wrap="truncate-end">
             <Text color={theme.accent}>▎</Text>
-            <Text color={theme.dim}>Search models… (e.g. flash, sonnet, 4o, qwen)</Text>
+            <Text color={theme.dim}>
+              {isNarrow ? 'Search models…' : 'Search models… (e.g. flash, sonnet, 4o, qwen)'}
+            </Text>
           </Text>
         )}
       </Box>
 
       {/* List */}
-      <Box flexDirection="column" marginTop={1}>
+      <Box flexDirection="column" marginTop={isCompact ? 0 : 1}>
         {windowItems.length === 0 ? (
           <Text color={theme.dim}>No models matched.</Text>
         ) : (
@@ -155,15 +166,17 @@ export function ModelPicker({ config, onSelect, onCancel }: ModelPickerProps) {
 
             const mInfo = !isCustom ? meta[label] : undefined;
             const detailParts: string[] = [];
-            if (mInfo?.ownedBy) detailParts.push(mInfo.ownedBy);
-            if (mInfo?.isRoutingGroup) detailParts.push('routing');
-            if (mInfo?.promptPerM !== undefined && mInfo?.completionPerM !== undefined) {
-              detailParts.push(`$${mInfo.promptPerM}/$${mInfo.completionPerM}`);
+            if (!isNarrow) {
+              if (mInfo?.ownedBy) detailParts.push(mInfo.ownedBy);
+              if (mInfo?.isRoutingGroup) detailParts.push('routing');
+              if (mInfo?.promptPerM !== undefined && mInfo?.completionPerM !== undefined) {
+                detailParts.push(`$${mInfo.promptPerM}/$${mInfo.completionPerM}`);
+              }
             }
             const detail = detailParts.join(' · ');
 
             return (
-              <Box key={item} justifyContent="space-between" width="100%" gap={2}>
+              <Box key={item} justifyContent="space-between" width="100%" gap={1}>
                 <Box gap={1} flexShrink={1}>
                   <Text color={selected ? theme.accent : theme.dim}>
                     {selected ? '▸' : ' '}
@@ -184,7 +197,7 @@ export function ModelPicker({ config, onSelect, onCancel }: ModelPickerProps) {
                       {detail}
                     </Text>
                   ) : null}
-                  {isCurrent ? <Text color={theme.success}>● current</Text> : null}
+                  {isCurrent ? <Text color={theme.success}>{isNarrow ? '●' : '● current'}</Text> : null}
                 </Box>
               </Box>
             );
@@ -192,23 +205,25 @@ export function ModelPicker({ config, onSelect, onCancel }: ModelPickerProps) {
         )}
       </Box>
 
-      {items.length > VISIBLE_ROWS ? (
-        <Box marginTop={1}>
+      {items.length > visibleRows ? (
+        <Box marginTop={isCompact ? 0 : 1}>
           <Text color={theme.dim}>
-            {windowStart + 1}–{Math.min(windowStart + VISIBLE_ROWS, items.length)} of {items.length}
+            {windowStart + 1}–{Math.min(windowStart + visibleRows, items.length)} of {items.length}
           </Text>
         </Box>
       ) : null}
 
       {note ? (
-        <Box marginTop={1}>
-          <Text color={theme.dim}>{note}</Text>
+        <Box marginTop={isCompact ? 0 : 1}>
+          <Text color={theme.dim} wrap="truncate-end">{note}</Text>
         </Box>
       ) : null}
 
-      <Box marginTop={1}>
-        <Text color={theme.dim}>
-          type to filter · [↑/↓] move · [Enter] select · [Esc] cancel
+      <Box marginTop={isCompact ? 0 : 1}>
+        <Text color={theme.dim} wrap="truncate-end">
+          {isNarrow
+            ? 'type · [↑/↓] · [Enter] · [Esc]'
+            : 'type to filter · [↑/↓] move · [Enter] select · [Esc] cancel'}
         </Text>
       </Box>
     </Box>

@@ -5,6 +5,7 @@ import type {
   DefinitionMeaning,
   ExampleSentence,
   EzdictConfig,
+  ImageAttachment,
   TextKind,
   TranslationResult,
 } from './types';
@@ -15,6 +16,7 @@ export interface TranslateRequest {
   targetLang: string;
   kind: TextKind;
   config: EzdictConfig;
+  images?: ImageAttachment[];
   fast?: boolean;
   signal?: AbortSignal;
   onStreamText?: (
@@ -420,6 +422,8 @@ export async function translateWithLLM(req: TranslateRequest): Promise<Translati
     );
   }
 
+  const images = req.images ?? [];
+  const hasImages = images.length > 0;
   const systemPrompt = buildSystemPrompt(config.prompts, req.kind, { fast: req.fast });
   const userPrompt = buildUserPrompt({
     query: req.query,
@@ -427,6 +431,7 @@ export async function translateWithLLM(req: TranslateRequest): Promise<Translati
     targetLangLabel: langLabel(req.targetLang),
     kind: req.kind,
     fast: req.fast,
+    imageCount: images.length,
   });
 
   const controller = new AbortController();
@@ -444,6 +449,19 @@ export async function translateWithLLM(req: TranslateRequest): Promise<Translati
   try {
     let response: Response;
     if (config.protocol === 'anthropic') {
+      const userContent = hasImages
+        ? [
+            ...images.map((img) => ({
+              type: 'image',
+              source: {
+                type: 'base64',
+                media_type: img.mediaType,
+                data: img.base64,
+              },
+            })),
+            { type: 'text', text: userPrompt },
+          ]
+        : userPrompt;
       response = await fetch(endpoint, {
         method: 'POST',
         headers: {
@@ -458,7 +476,7 @@ export async function translateWithLLM(req: TranslateRequest): Promise<Translati
           temperature: config.temperature,
           stream: true,
           system: systemPrompt,
-          messages: [{ role: 'user', content: userPrompt }],
+          messages: [{ role: 'user', content: userContent }],
         }),
         signal: controller.signal,
       });
@@ -468,6 +486,16 @@ export async function translateWithLLM(req: TranslateRequest): Promise<Translati
       };
       if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
 
+      const userContent = hasImages
+        ? [
+            { type: 'text', text: userPrompt },
+            ...images.map((img) => ({
+              type: 'image_url',
+              image_url: { url: `data:${img.mediaType};base64,${img.base64}` },
+            })),
+          ]
+        : userPrompt;
+
       const payload: Record<string, unknown> = {
         model: config.model,
         temperature: config.temperature,
@@ -475,7 +503,7 @@ export async function translateWithLLM(req: TranslateRequest): Promise<Translati
         stream: true,
         messages: [
           { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
+          { role: 'user', content: userContent },
         ],
       };
       const isReasoningFamily = /(^|\/)(gpt-5|gpt-6|o[134])/i.test(config.model);
@@ -494,6 +522,21 @@ export async function translateWithLLM(req: TranslateRequest): Promise<Translati
 
     if (!response.ok) {
       const detail = (await response.text().catch(() => '')).slice(0, 300);
+      const looksLikeUnsupportedImage =
+        hasImages &&
+        (response.status === 400 ||
+          response.status === 404 ||
+          response.status === 415 ||
+          response.status === 422) &&
+        (/image|vision|multimodal|media_type|unsupported.*(type|content|input|modality)|does not support/i.test(
+          detail,
+        ) ||
+          detail.trim().length > 0);
+      if (looksLikeUnsupportedImage) {
+        throw new Error(
+          `Model "${config.model}" rejected image input (${response.status}). Switch to a vision-capable model with [m].${detail ? ` Detail: ${detail}` : ''}`,
+        );
+      }
       throw new Error(
         `LLM request failed (${response.status} ${response.statusText}) at ${endpoint}${detail ? `: ${detail}` : ''}`,
       );

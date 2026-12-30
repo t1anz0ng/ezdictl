@@ -1,7 +1,9 @@
 import { Box, Text } from 'ink';
 import type { TranslationResult } from '../core/types';
+import { formatHeadword } from './format';
 import { Spinner } from './Spinner';
 import type { ThemePalette } from './theme';
+import { useTerminalSize } from './useTerminalSize';
 
 interface ResultCardProps {
   result: TranslationResult | null;
@@ -30,19 +32,23 @@ export function ResultCard({
   theme,
   compact = false,
 }: ResultCardProps) {
+  const { columns } = useTerminalSize();
+  const maxHeadwordWidth = Math.max(16, columns - (compact ? 18 : 24));
+  const safeQuery = formatHeadword(query, maxHeadwordWidth);
+
   if (error) {
     return (
       <Box
         flexDirection="column"
         borderStyle="round"
         borderColor={theme.danger}
-        paddingX={2}
-        paddingY={1}
+        paddingX={compact ? 1 : 2}
+        paddingY={compact ? 0 : 1}
       >
         <Text color={theme.danger} bold>
           ✕ Translation failed
         </Text>
-        <Box marginTop={1}>
+        <Box marginTop={compact ? 0 : 1}>
           <Text color={theme.text}>{error}</Text>
         </Box>
       </Box>
@@ -78,17 +84,17 @@ export function ResultCard({
         flexDirection="column"
         borderStyle="round"
         borderColor={theme.borderFocus}
-        paddingX={2}
-        paddingY={1}
+        paddingX={compact ? 1 : 2}
+        paddingY={compact ? 0 : 1}
       >
         <Box gap={1}>
-          <Text color={theme.text} bold>
-            {query}
+          <Text color={theme.text} bold wrap="truncate-end">
+            {safeQuery}
           </Text>
           <Spinner color={theme.accent} label={streamPreview ? 'Streaming…' : 'Translating…'} />
         </Box>
         {streamPreview ? (
-          <Box marginTop={1}>
+          <Box marginTop={compact ? 0 : 1}>
             <Text color={theme.accentSoft} bold>
               {streamPreview}
             </Text>
@@ -102,10 +108,11 @@ export function ResultCard({
 
   const isStreaming = loading && !result;
   const shown = activeResult;
-  const headwordText = (shown.normalized || shown.query).trim();
+  const rawHeadword = (shown.normalized || shown.query).trim();
+  const headwordText = formatHeadword(rawHeadword, maxHeadwordWidth);
   const showPhonetic =
     Boolean(shown.phonetic?.trim()) &&
-    shown.phonetic!.trim().toLowerCase() !== headwordText.toLowerCase();
+    shown.phonetic!.trim().toLowerCase() !== rawHeadword.toLowerCase();
 
   const kindColor =
     shown.kind === 'slang'

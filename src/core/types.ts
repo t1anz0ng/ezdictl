@@ -36,6 +36,13 @@ export interface UpdateConfig {
 
 export type ReasoningEffort = '' | 'none' | 'minimal' | 'low' | 'medium' | 'high';
 
+export interface ImageAttachment {
+  id: string;
+  mediaType: string;
+  base64: string;
+  byteLength?: number;
+}
+
 export interface EzdictConfig {
   provider: ProviderPreset;
   protocol: Protocol;

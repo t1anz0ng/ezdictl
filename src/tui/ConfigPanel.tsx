@@ -12,6 +12,7 @@ import type {
 } from '../core/types';
 import { TextInput } from './TextInput';
 import type { ThemePalette } from './theme';
+import { useTerminalSize } from './useTerminalSize';
 
 const PROVIDERS: ProviderPreset[] = ['magpie', 'openai', 'anthropic', 'openrouter', 'ollama', 'custom'];
 const PROTOCOLS: Protocol[] = ['openai', 'anthropic'];
@@ -125,6 +126,10 @@ export function ConfigPanel({
   onOpenLangPicker,
   onEditingChange,
 }: ConfigPanelProps) {
+  const { columns, rows } = useTerminalSize();
+  const isCompact = columns < 72 || rows < 30;
+  const isNarrow = columns < 62;
+  const visibleRows = Math.max(4, Math.min(FIELDS.length, rows - (isCompact ? 9 : 11)));
   const [selectedIdx, setSelectedIdx] = useState(2); // start on model (most common)
   const [editingUrl, setEditingUrl] = useState(false);
   const [urlDraft, setUrlDraft] = useState(config.baseUrl);
@@ -291,33 +296,46 @@ export function ConfigPanel({
     }
   };
 
+  const windowStart = Math.max(
+    0,
+    Math.min(selectedIdx - Math.floor(visibleRows / 2), Math.max(0, FIELDS.length - visibleRows)),
+  );
+  const windowFields = FIELDS.slice(windowStart, windowStart + visibleRows);
+
   return (
     <Box
       flexDirection="column"
       borderStyle="round"
       borderColor={editingUrl ? theme.borderFocus : theme.border}
-      paddingX={2}
-      paddingY={1}
+      paddingX={isCompact ? 1 : 2}
+      paddingY={isCompact ? 0 : 1}
     >
-      <Box justifyContent="space-between" width="100%">
-        <Text color={theme.accent} bold>
-          Configuration
-        </Text>
-        <Text color={theme.dim}>{getConfigPath()}</Text>
+      <Box justifyContent="space-between" width="100%" gap={1}>
+        <Box flexShrink={0}>
+          <Text color={theme.accent} bold>
+            Configuration
+          </Text>
+        </Box>
+        {!isNarrow ? (
+          <Text color={theme.dim} wrap="truncate-start">
+            {getConfigPath()}
+          </Text>
+        ) : null}
       </Box>
 
-      <Box flexDirection="column" marginTop={1}>
-        {FIELDS.map((field, idx) => {
+      <Box flexDirection="column" marginTop={isCompact ? 0 : 1}>
+        {windowFields.map((field, offset) => {
+          const idx = windowStart + offset;
           const selected = idx === selectedIdx;
           const isEditingThis = editingUrl && field.id === 'baseUrl';
           return (
-            <Box key={field.id} justifyContent="space-between" width="100%">
-              <Box gap={1}>
+            <Box key={field.id} justifyContent="space-between" width="100%" gap={1}>
+              <Box gap={1} flexShrink={1}>
                 <Text color={selected ? theme.accent : theme.dim}>
                   {selected ? '▸' : ' '}
                 </Text>
                 <Text color={selected ? theme.text : theme.muted} bold={selected}>
-                  {field.label.padEnd(14)}
+                  {field.label.padEnd(isNarrow ? 11 : 14)}
                 </Text>
                 {isEditingThis ? (
                   <TextInput
@@ -344,6 +362,7 @@ export function ConfigPanel({
                         : theme.dim
                     }
                     bold={selected}
+                    wrap="truncate-end"
                   >
                     {field.id === 'model' || field.id === 'baseUrl'
                       ? renderValue(field.id)
@@ -351,19 +370,29 @@ export function ConfigPanel({
                   </Text>
                 )}
               </Box>
-              {selected && !isEditingThis ? (
-                <Text color={theme.dim}>{field.hint}</Text>
+              {selected && !isEditingThis && !isNarrow ? (
+                <Box flexShrink={0}>
+                  <Text color={theme.dim} wrap="truncate-end">
+                    {field.hint}
+                  </Text>
+                </Box>
               ) : null}
             </Box>
           );
         })}
       </Box>
 
-      <Box marginTop={1} flexDirection="column">
-        <Text color={theme.info}>
+      {FIELDS.length > visibleRows ? (
+        <Text color={theme.dim}>
+          {windowStart + 1}–{Math.min(windowStart + visibleRows, FIELDS.length)} of {FIELDS.length}
+        </Text>
+      ) : null}
+
+      <Box marginTop={isCompact ? 0 : 1} flexDirection="column">
+        <Text color={theme.info} wrap="truncate-end">
           {FIELDS[selectedIdx]?.description}
         </Text>
-        <Text color={theme.dim}>
+        <Text color={theme.dim} wrap="truncate-end">
           {editingUrl
             ? '[Enter] save baseUrl · [Esc] cancel'
             : 'All changes auto-save to config.json immediately.'}

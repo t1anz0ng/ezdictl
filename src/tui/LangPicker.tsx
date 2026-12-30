@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
 import { filterLanguages, normalizeLangCode } from '../core/lang';
 import type { ThemePalette } from './theme';
+import { useTerminalSize } from './useTerminalSize';
 
-const VISIBLE_ROWS = 10;
+const MAX_VISIBLE_ROWS = 10;
 
 interface LangPickerProps {
   title: string;
@@ -20,6 +21,10 @@ export function LangPicker({
   onSelect,
   onCancel,
 }: LangPickerProps) {
+  const { columns, rows } = useTerminalSize();
+  const isCompact = columns < 72 || rows < 28;
+  const isNarrow = columns < 62;
+  const visibleRows = Math.max(3, Math.min(MAX_VISIBLE_ROWS, rows - (isCompact ? 11 : 14)));
   const [search, setSearch] = useState('');
   const [selectedIdx, setSelectedIdx] = useState(0);
 
@@ -76,28 +81,30 @@ export function LangPicker({
 
   const windowStart = Math.max(
     0,
-    Math.min(selectedIdx - Math.floor(VISIBLE_ROWS / 2), Math.max(0, items.length - VISIBLE_ROWS)),
+    Math.min(selectedIdx - Math.floor(visibleRows / 2), Math.max(0, items.length - visibleRows)),
   );
-  const windowItems = items.slice(windowStart, windowStart + VISIBLE_ROWS);
+  const windowItems = items.slice(windowStart, windowStart + visibleRows);
 
   return (
     <Box
       flexDirection="column"
       borderStyle="round"
       borderColor={theme.borderFocus}
-      paddingX={2}
-      paddingY={1}
+      paddingX={isCompact ? 1 : 2}
+      paddingY={isCompact ? 0 : 1}
     >
-      <Box justifyContent="space-between" width="100%">
-        <Text color={theme.accent} bold>
+      <Box justifyContent="space-between" width="100%" gap={1}>
+        <Text color={theme.accent} bold wrap="truncate-end">
           ◆ {title}
         </Text>
-        <Text color={theme.dim}>{items.length} matches</Text>
+        <Box flexShrink={0}>
+          <Text color={theme.dim}>{items.length} matches</Text>
+        </Box>
       </Box>
 
       {/* Search bar */}
       <Box
-        marginTop={1}
+        marginTop={isCompact ? 0 : 1}
         borderStyle="round"
         borderColor={theme.border}
         paddingX={1}
@@ -107,20 +114,22 @@ export function LangPicker({
           /
         </Text>
         {search ? (
-          <Text color={theme.text}>
+          <Text color={theme.text} wrap="truncate-end">
             {search}
             <Text color={theme.accent}>▎</Text>
           </Text>
         ) : (
-          <Text>
+          <Text wrap="truncate-end">
             <Text color={theme.accent}>▎</Text>
-            <Text color={theme.dim}>Search code or name… (e.g. zh, jp, japanese, 中文, 法语)</Text>
+            <Text color={theme.dim}>
+              {isNarrow ? 'Search code or name…' : 'Search code or name… (e.g. zh, jp, japanese, 中文, 法语)'}
+            </Text>
           </Text>
         )}
       </Box>
 
       {/* Options */}
-      <Box flexDirection="column" marginTop={1}>
+      <Box flexDirection="column" marginTop={isCompact ? 0 : 1}>
         {windowItems.map((item, offset) => {
           const actualIdx = windowStart + offset;
           const selected = actualIdx === selectedIdx;
@@ -129,7 +138,7 @@ export function LangPicker({
             return (
               <Box key={`custom-${item.code}`} gap={1}>
                 <Text color={selected ? theme.accent : theme.dim}>{selected ? '▸' : ' '}</Text>
-                <Text color={selected ? theme.info : theme.muted} bold={selected}>
+                <Text color={selected ? theme.info : theme.muted} bold={selected} wrap="truncate-end">
                   ＋ Use custom language &quot;{item.code}&quot;
                 </Text>
               </Box>
@@ -140,34 +149,44 @@ export function LangPicker({
           const isCurrent = lang.code === currentCode;
 
           return (
-            <Box key={lang.code} justifyContent="space-between" width="100%">
-              <Box gap={1}>
+            <Box key={lang.code} justifyContent="space-between" width="100%" gap={1}>
+              <Box gap={1} flexShrink={1}>
                 <Text color={selected ? theme.accent : theme.dim}>{selected ? '▸' : ' '}</Text>
                 <Text color={selected ? theme.accentSoft : theme.muted} bold={selected}>
                   {lang.code.padEnd(7)}
                 </Text>
-                <Text color={selected ? theme.text : theme.muted} bold={selected}>
-                  {lang.label.padEnd(23)}
+                <Text color={selected ? theme.text : theme.muted} bold={selected} wrap="truncate-end">
+                  {isNarrow ? lang.label : lang.label.padEnd(23)}
                 </Text>
-                <Text color={theme.dim}>{lang.nativeName}</Text>
+                {!isNarrow ? (
+                  <Text color={theme.dim} wrap="truncate-end">
+                    {lang.nativeName}
+                  </Text>
+                ) : null}
               </Box>
-              {isCurrent ? <Text color={theme.success}>● current</Text> : null}
+              {isCurrent ? (
+                <Box flexShrink={0}>
+                  <Text color={theme.success}>{isNarrow ? '●' : '● current'}</Text>
+                </Box>
+              ) : null}
             </Box>
           );
         })}
       </Box>
 
-      {items.length > VISIBLE_ROWS ? (
-        <Box marginTop={1}>
+      {items.length > visibleRows ? (
+        <Box marginTop={isCompact ? 0 : 1}>
           <Text color={theme.dim}>
-            {windowStart + 1}–{Math.min(windowStart + VISIBLE_ROWS, items.length)} of {items.length}
+            {windowStart + 1}–{Math.min(windowStart + visibleRows, items.length)} of {items.length}
           </Text>
         </Box>
       ) : null}
 
-      <Box marginTop={1}>
-        <Text color={theme.dim}>
-          type code/name to filter · [↑/↓] move · [Enter] select · [Esc] cancel
+      <Box marginTop={isCompact ? 0 : 1}>
+        <Text color={theme.dim} wrap="truncate-end">
+          {isNarrow
+            ? 'type · [↑/↓] · [Enter] · [Esc]'
+            : 'type code/name to filter · [↑/↓] move · [Enter] select · [Esc] cancel'}
         </Text>
       </Box>
     </Box>
