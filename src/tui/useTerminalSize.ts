@@ -6,10 +6,11 @@ export interface TerminalSize {
   rows: number;
 }
 
-function readSize(stdout?: { columns?: number; rows?: number }): TerminalSize {
+function readSize(stdout?: unknown): TerminalSize {
+  const s = stdout as { columns?: number; rows?: number } | undefined;
   return {
-    columns: Math.max(20, stdout?.columns || process.stdout.columns || 80),
-    rows: Math.max(10, stdout?.rows || process.stdout.rows || 24),
+    columns: Math.max(20, s?.columns || process.stdout.columns || 80),
+    rows: Math.max(10, s?.rows || process.stdout.rows || 24),
   };
 }
 
@@ -26,10 +27,14 @@ export function useTerminalSize(): TerminalSize {
     };
 
     update();
-    if (stdout && typeof stdout.on === 'function') {
-      stdout.on('resize', update);
+    const emitter = stdout as unknown as {
+      on?: (event: string, listener: () => void) => void;
+      off?: (event: string, listener: () => void) => void;
+    };
+    if (emitter && typeof emitter.on === 'function') {
+      emitter.on('resize', update);
       return () => {
-        stdout.off('resize', update);
+        emitter.off?.('resize', update);
       };
     }
     return undefined;
