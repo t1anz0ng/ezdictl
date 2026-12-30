@@ -1,0 +1,251 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Box, Text, useApp, useInput } from 'ink';
+import { writeClipboard } from '../core/clipboard';
+import { detectQuery, pickTargetLang } from '../core/lang';
+import { translateWithLLM } from '../core/llm';
+import { VocabStore } from '../core/store';
+import type { EzdictConfig, TranslationResult } from '../core/types';
+import { Header } from './Header';
+import { ResultCard } from './ResultCard';
+import { TextInput } from './TextInput';
+import { getTheme } from './theme';
+
+interface LookupAppProps {
+  initialQuery: string;
+  config: EzdictConfig;
+  store: VocabStore;
+  sourceOverride?: string;
+  targetOverride?: string;
+  autoSave?: boolean;
+  noCache?: boolean;
+  interactive?: boolean;
+  updateBadge?: string;
+}
+
+export function LookupApp({
+  initialQuery,
+  config,
+  store,
+  sourceOverride,
+  targetOverride,
+  autoSave = false,
+  noCache = false,
+  interactive = false,
+  updateBadge,
+}: LookupAppProps) {
+  const { exit } = useApp();
+  const theme = getTheme(config.theme);
+
+  const [query, setQuery] = useState(initialQuery);
+  const [targetLang, setTargetLang] = useState<string | undefined>(targetOverride);
+  const [sourceLang, setSourceLang] = useState<string>('en');
+  const [activeTarget, setActiveTarget] = useState<string>(targetOverride ?? config.nativeLang);
+  const [result, setResult] = useState<TranslationResult | null>(null);
+  const [streamPreview, setStreamPreview] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [cached, setCached] = useState(false);
+  const [lookupCount, setLookupCount] = useState(0);
+  const [status, setStatus] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const abortRef = useRef<AbortController | null>(null);
+
+  const runLookup = useCallback(
+    async (text: string, opts: { target?: string; bypassCache?: boolean } = {}) => {
+      const cleaned = text.trim();
+      if (!cleaned) return;
+
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      const detection = detectQuery(cleaned, {
+        nativeLang: config.nativeLang,
+        secondaryLang: config.secondaryLang,
+        sourceOverride,
+        targetOverride: opts.target,
+      });
+
+      setQuery(cleaned);
+      setSourceLang(detection.code);
+      setActiveTarget(detection.targetLang);
+      setError(null);
+      setStreamPreview('');
+      setStatus('');
+
+      if (!opts.bypassCache && !noCache) {
+        const hit = store.getCached(cleaned, detection.targetLang);
+        if (hit) {
+          const updated = autoSave
+            ? store.setSaved(hit.entry.id, true) ?? hit.entry
+            : hit.entry;
+          setResult(hit.result);
+          setSaved(updated.saved);
+          setCached(true);
+          setLookupCount(updated.lookupCount);
+          setLoading(false);
+          if (!interactive) {
+            setTimeout(() => exit(), 10);
+          }
+          return;
+        }
+      }
+
+      setResult(null);
+      setCached(false);
+      setLoading(true);
+
+      try {
+        const res = await translateWithLLM({
+          query: cleaned,
+          sourceLang: detection.code,
+          targetLang: detection.targetLang,
+          kind: detection.kind,
+          config,
+          signal: controller.signal,
+          onStreamText: (_full, preview) => {
+            if (preview) setStreamPreview(preview);
+          },
+        });
+
+        if (controller.signal.aborted) return;
+
+        let entrySaved = autoSave;
+        let count = 1;
+        if (config.storage.saveHistory || autoSave) {
+          const entry = store.record(res, {
+            saved: autoSave ? true : undefined,
+            maxHistory: config.storage.maxHistory,
+          });
+          entrySaved = entry.saved;
+          count = entry.lookupCount;
+        }
+
+        setResult(res);
+        setSaved(entrySaved);
+        setLookupCount(count);
+        setLoading(false);
+        if (!interactive) {
+          setTimeout(() => exit(), 10);
+        }
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setError(err instanceof Error ? err.message : String(err));
+        setLoading(false);
+        if (!interactive) {
+          setTimeout(() => exit(), 10);
+        }
+      }
+    },
+    [autoSave, config, exit, interactive, noCache, sourceOverride, store],
+  );
+
+  useEffect(() => {
+    void runLookup(initialQuery, { target: targetOverride });
+    return () => abortRef.current?.abort();
+  }, [initialQuery, targetOverride, runLookup]);
+
+  useInput(
+    (input, key) => {
+      if (!interactive || editing) return;
+      if (input === 'q' || key.escape) {
+        exit();
+        return;
+      }
+      if (input === 's' && result) {
+        const nextSaved = !saved;
+        if (!store.find(result.query)) {
+          store.record(result, { saved: nextSaved, maxHistory: config.storage.maxHistory });
+        } else {
+          store.setSaved(result.query, nextSaved);
+        }
+        setSaved(nextSaved);
+        setStatus(nextSaved ? 'Saved to vocabulary book' : 'Removed from vocabulary book');
+        return;
+      }
+      if (input === 'y' && result) {
+        const ok = writeClipboard(result.translation);
+        setStatus(ok ? 'Copied translation' : 'Clipboard copy failed');
+        return;
+      }
+      if (input === 'r') {
+        void runLookup(query, { target: targetLang, bypassCache: true });
+        return;
+      }
+      if (input === 'f') {
+        const flipped = pickTargetLang(activeTarget, config.nativeLang, config.secondaryLang);
+        setTargetLang(flipped);
+        void runLookup(query, { target: flipped });
+        return;
+      }
+      if (input === '/' || input === 'n') {
+        setDraft('');
+        setEditing(true);
+      }
+    },
+    { isActive: interactive && !editing },
+  );
+
+  return (
+    <Box flexDirection="column" gap={0}>
+      <Header
+        theme={theme}
+        sourceLang={sourceLang}
+        targetLang={activeTarget}
+        model={config.model}
+        provider={config.provider}
+        cached={cached}
+        saved={saved}
+        rightSlot={updateBadge}
+      />
+
+      <Box marginTop={0}>
+        <ResultCard
+          result={result}
+          query={query}
+          loading={loading}
+          streamPreview={streamPreview}
+          error={error}
+          saved={saved}
+          cached={cached}
+          lookupCount={lookupCount}
+          theme={theme}
+        />
+      </Box>
+
+      {interactive ? (
+        editing ? (
+          <Box marginTop={1} gap={1}>
+            <Text color={theme.accent} bold>
+              ❯
+            </Text>
+            <TextInput
+              value={draft}
+              onChange={setDraft}
+              placeholder="Type a word, slang, or phrase… (Enter to lookup)"
+              theme={theme}
+              onSubmit={(val) => {
+                setEditing(false);
+                if (val.trim()) void runLookup(val.trim(), { target: targetLang });
+              }}
+            />
+          </Box>
+        ) : (
+          <Box marginTop={0} justifyContent="space-between">
+            <Text color={theme.dim}>
+              <Text color={theme.muted}>[s]</Text> {saved ? 'unsave' : 'save'}  {' '}
+              <Text color={theme.muted}>[y]</Text> copy  {' '}
+              <Text color={theme.muted}>[f]</Text> flip lang  {' '}
+              <Text color={theme.muted}>[r]</Text> refresh  {' '}
+              <Text color={theme.muted}>[/]</Text> new  {' '}
+              <Text color={theme.muted}>[q]</Text> quit
+            </Text>
+            {status ? <Text color={theme.success}>{status}</Text> : null}
+          </Box>
+        )
+      ) : null}
+    </Box>
+  );
+}

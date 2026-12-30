@@ -1,0 +1,454 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Box, Text, useApp, useInput } from 'ink';
+import { readClipboard, writeClipboard } from '../core/clipboard';
+import { getConfigPath } from '../core/config';
+import { detectQuery, langShort, pickTargetLang } from '../core/lang';
+import { translateWithLLM } from '../core/llm';
+import { VocabStore } from '../core/store';
+import type { EzdictConfig, TranslationResult, VocabEntry } from '../core/types';
+import { Header } from './Header';
+import { ResultCard } from './ResultCard';
+import { TextInput } from './TextInput';
+import { getTheme } from './theme';
+
+type Tab = 'translate' | 'saved' | 'history' | 'config';
+
+const TABS: Array<{ id: Tab; label: string; key: string }> = [
+  { id: 'translate', label: 'Translate', key: '1' },
+  { id: 'saved', label: 'Saved', key: '2' },
+  { id: 'history', label: 'History', key: '3' },
+  { id: 'config', label: 'Config', key: '4' },
+];
+
+interface InteractiveAppProps {
+  config: EzdictConfig;
+  store: VocabStore;
+  initialQuery?: string;
+  targetOverride?: string;
+  updateBadge?: string;
+}
+
+export function InteractiveApp({
+  config,
+  store,
+  initialQuery = '',
+  targetOverride,
+  updateBadge,
+}: InteractiveAppProps) {
+  const { exit } = useApp();
+  const theme = getTheme(config.theme);
+
+  const [tab, setTab] = useState<Tab>('translate');
+  const [input, setInput] = useState(initialQuery);
+  const [inputFocused, setInputFocused] = useState(true);
+  const [targetOverrideState, setTargetOverrideState] = useState<string | undefined>(targetOverride);
+  const [sourceLang, setSourceLang] = useState('en');
+  const [activeTarget, setActiveTarget] = useState(targetOverride ?? config.nativeLang);
+  const [result, setResult] = useState<TranslationResult | null>(null);
+  const [streamPreview, setStreamPreview] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [cached, setCached] = useState(false);
+  const [lookupCount, setLookupCount] = useState(0);
+  const [status, setStatus] = useState('');
+  const [entries, setEntries] = useState<VocabEntry[]>([]);
+  const [selectedIdx, setSelectedIdx] = useState(0);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const refreshList = useCallback(
+    (which: Tab = tab) => {
+      if (which === 'saved') {
+        const list = store.list({ savedOnly: true, limit: 30 });
+        setEntries(list);
+        setSelectedIdx((prev) => Math.min(prev, Math.max(0, list.length - 1)));
+      } else if (which === 'history') {
+        const list = store.list({ savedOnly: false, limit: 30 });
+        setEntries(list);
+        setSelectedIdx((prev) => Math.min(prev, Math.max(0, list.length - 1)));
+      }
+    },
+    [store, tab],
+  );
+
+  useEffect(() => {
+    refreshList(tab);
+  }, [tab, refreshList]);
+
+  const runLookup = useCallback(
+    async (raw: string, opts: { target?: string; bypassCache?: boolean } = {}) => {
+      const cleaned = raw.trim();
+      if (!cleaned) return;
+
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      const detection = detectQuery(cleaned, {
+        nativeLang: config.nativeLang,
+        secondaryLang: config.secondaryLang,
+        targetOverride: opts.target,
+      });
+
+      setSourceLang(detection.code);
+      setActiveTarget(detection.targetLang);
+      setError(null);
+      setStatus('');
+      setStreamPreview('');
+
+      if (!opts.bypassCache) {
+        const hit = store.getCached(cleaned, detection.targetLang);
+        if (hit) {
+          setResult(hit.result);
+          setSaved(hit.entry.saved);
+          setCached(true);
+          setLookupCount(hit.entry.lookupCount);
+          setLoading(false);
+          setInputFocused(false);
+          return;
+        }
+      }
+
+      setResult(null);
+      setCached(false);
+      setLoading(true);
+      setInputFocused(false);
+
+      try {
+        const res = await translateWithLLM({
+          query: cleaned,
+          sourceLang: detection.code,
+          targetLang: detection.targetLang,
+          kind: detection.kind,
+          config,
+          signal: controller.signal,
+          onStreamText: (_full, preview) => {
+            if (preview) setStreamPreview(preview);
+          },
+        });
+        if (controller.signal.aborted) return;
+
+        let entrySaved = false;
+        let count = 1;
+        if (config.storage.saveHistory) {
+          const entry = store.record(res, { maxHistory: config.storage.maxHistory });
+          entrySaved = entry.saved;
+          count = entry.lookupCount;
+        }
+        setResult(res);
+        setSaved(entrySaved);
+        setLookupCount(count);
+        setLoading(false);
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setError(err instanceof Error ? err.message : String(err));
+        setLoading(false);
+      }
+    },
+    [config, store],
+  );
+
+  useEffect(() => {
+    if (initialQuery.trim()) {
+      void runLookup(initialQuery, { target: targetOverride });
+    }
+    return () => abortRef.current?.abort();
+  }, [initialQuery, targetOverride, runLookup]);
+
+  const stats = useMemo(() => store.stats(), [store, entries, saved, result]);
+
+  useInput((keyChar, key) => {
+    if (key.ctrl && keyChar === 'c') {
+      exit();
+      return;
+    }
+
+    if (tab === 'translate' && inputFocused) {
+      if (key.escape) {
+        if (result) setInputFocused(false);
+        else exit();
+        return;
+      }
+      if (key.tab) {
+        const idx = TABS.findIndex((t) => t.id === tab);
+        setTab(TABS[(idx + 1) % TABS.length]!.id);
+        setInputFocused(false);
+        return;
+      }
+      return;
+    }
+
+    if (keyChar === 'q' || (key.escape && tab !== 'translate')) {
+      exit();
+      return;
+    }
+    if (key.tab) {
+      const idx = TABS.findIndex((t) => t.id === tab);
+      const next = TABS[(idx + 1) % TABS.length]!.id;
+      setTab(next);
+      setInputFocused(next === 'translate' && !result);
+      return;
+    }
+    if (keyChar === '1' || keyChar === '2' || keyChar === '3' || keyChar === '4') {
+      const targetTab = TABS[Number(keyChar) - 1]!.id;
+      setTab(targetTab);
+      setInputFocused(targetTab === 'translate' && !result);
+      return;
+    }
+
+    if (tab === 'translate') {
+      if (keyChar === '/' || keyChar === 'i' || keyChar === 'n') {
+        setInput('');
+        setInputFocused(true);
+        return;
+      }
+      if (keyChar === 'v') {
+        try {
+          const clip = readClipboard();
+          if (clip) {
+            setInput(clip);
+            void runLookup(clip, { target: targetOverrideState });
+          } else {
+            setStatus('Clipboard is empty');
+          }
+        } catch (err) {
+          setStatus(err instanceof Error ? err.message : 'Clipboard read failed');
+        }
+        return;
+      }
+      if (keyChar === 's' && result) {
+        const nextSaved = !saved;
+        if (!store.find(result.query)) {
+          store.record(result, { saved: nextSaved, maxHistory: config.storage.maxHistory });
+        } else {
+          store.setSaved(result.query, nextSaved);
+        }
+        setSaved(nextSaved);
+        setStatus(nextSaved ? 'Saved ★' : 'Removed from Saved');
+        return;
+      }
+      if (keyChar === 'y' && result) {
+        setStatus(writeClipboard(result.translation) ? 'Copied translation' : 'Copy failed');
+        return;
+      }
+      if (keyChar === 'r' && input.trim()) {
+        void runLookup(input, { target: targetOverrideState, bypassCache: true });
+        return;
+      }
+      if (keyChar === 'f' && input.trim()) {
+        const flipped = pickTargetLang(activeTarget, config.nativeLang, config.secondaryLang);
+        setTargetOverrideState(flipped);
+        void runLookup(input, { target: flipped });
+        return;
+      }
+    }
+
+    if (tab === 'saved' || tab === 'history') {
+      if (key.downArrow || keyChar === 'j') {
+        setSelectedIdx((i) => Math.min(Math.max(0, entries.length - 1), i + 1));
+        return;
+      }
+      if (key.upArrow || keyChar === 'k') {
+        setSelectedIdx((i) => Math.max(0, i - 1));
+        return;
+      }
+      const current = entries[selectedIdx];
+      if (!current) return;
+      if (key.return) {
+        try {
+          const parsed = JSON.parse(current.resultJson) as TranslationResult;
+          setResult(parsed);
+          setInput(current.query);
+          setSourceLang(current.sourceLang);
+          setActiveTarget(current.targetLang);
+          setSaved(current.saved);
+          setCached(true);
+          setLookupCount(current.lookupCount);
+          setTab('translate');
+          setInputFocused(false);
+        } catch {
+          setInput(current.query);
+          setTab('translate');
+          void runLookup(current.query);
+        }
+        return;
+      }
+      if (keyChar === 's') {
+        store.setSaved(current.id, !current.saved);
+        refreshList(tab);
+        setStatus(!current.saved ? 'Saved ★' : 'Unsaved');
+        return;
+      }
+      if (keyChar === 'd') {
+        store.remove(current.id);
+        refreshList(tab);
+        setStatus(`Deleted "${current.query}"`);
+        return;
+      }
+      if (keyChar === 'y') {
+        setStatus(writeClipboard(current.translation) ? 'Copied' : 'Copy failed');
+      }
+    }
+  });
+
+  return (
+    <Box flexDirection="column" gap={1}>
+      <Header
+        theme={theme}
+        sourceLang={tab === 'translate' ? sourceLang : undefined}
+        targetLang={tab === 'translate' ? activeTarget : undefined}
+        model={config.model}
+        provider={config.provider}
+        saved={tab === 'translate' && saved}
+        cached={tab === 'translate' && cached}
+        rightSlot={updateBadge}
+      />
+
+      {/* Tabs */}
+      <Box gap={2}>
+        {TABS.map((t) => {
+          const active = t.id === tab;
+          const suffix =
+            t.id === 'saved' ? ` (${stats.saved})` : t.id === 'history' ? ` (${stats.total})` : '';
+          return (
+            <Text key={t.id} color={active ? theme.accent : theme.dim} bold={active}>
+              {active ? '● ' : '  '}
+              {t.key}:{t.label}
+              {suffix}
+            </Text>
+          );
+        })}
+      </Box>
+
+      {/* Content */}
+      {tab === 'translate' ? (
+        <Box flexDirection="column" gap={1}>
+          <Box
+            borderStyle="round"
+            borderColor={inputFocused ? theme.borderFocus : theme.border}
+            paddingX={1}
+            gap={1}
+          >
+            <Text color={theme.accent} bold>
+              ❯
+            </Text>
+            <TextInput
+              value={input}
+              onChange={setInput}
+              focus={inputFocused}
+              theme={theme}
+              placeholder="Word, slang, phrase, or sentence… (e.g. no cap, serendipity, 破防)"
+              onSubmit={(val) => {
+                if (val.trim()) void runLookup(val.trim(), { target: targetOverrideState });
+              }}
+            />
+          </Box>
+
+          {result || loading || error ? (
+            <ResultCard
+              result={result}
+              query={input}
+              loading={loading}
+              streamPreview={streamPreview}
+              error={error}
+              saved={saved}
+              cached={cached}
+              lookupCount={lookupCount}
+              theme={theme}
+            />
+          ) : (
+            <Box flexDirection="column" paddingX={1}>
+              <Text color={theme.muted}>
+                Press Enter to translate · Press <Text color={theme.accentSoft}>v</Text> to paste from clipboard · <Text color={theme.accentSoft}>Tab</Text> to switch views
+              </Text>
+            </Box>
+          )}
+        </Box>
+      ) : null}
+
+      {tab === 'saved' || tab === 'history' ? (
+        <Box
+          flexDirection="column"
+          borderStyle="round"
+          borderColor={theme.border}
+          paddingX={2}
+          paddingY={1}
+        >
+          {entries.length === 0 ? (
+            <Text color={theme.dim}>
+              {tab === 'saved'
+                ? 'No saved words yet. Press [s] after a lookup to bookmark one.'
+                : 'No lookup history yet.'}
+            </Text>
+          ) : (
+            entries.slice(0, 12).map((entry, idx) => {
+              const selected = idx === selectedIdx;
+              return (
+                <Box key={entry.id} justifyContent="space-between" width="100%">
+                  <Box gap={1}>
+                    <Text color={selected ? theme.accent : theme.dim}>
+                      {selected ? '▸' : ' '}
+                    </Text>
+                    <Text color={entry.saved ? theme.warning : theme.dim}>
+                      {entry.saved ? '★' : '·'}
+                    </Text>
+                    <Text color={selected ? theme.text : theme.muted} bold={selected}>
+                      {entry.query}
+                    </Text>
+                    <Text color={theme.dim}>
+                      [{entry.kind}] {langShort(entry.sourceLang)}→{langShort(entry.targetLang)}
+                    </Text>
+                  </Box>
+                  <Text color={selected ? theme.success : theme.dim}>
+                    {entry.translation.length > 36
+                      ? `${entry.translation.slice(0, 35)}…`
+                      : entry.translation}
+                  </Text>
+                </Box>
+              );
+            })
+          )}
+        </Box>
+      ) : null}
+
+      {tab === 'config' ? (
+        <Box
+          flexDirection="column"
+          borderStyle="round"
+          borderColor={theme.border}
+          paddingX={2}
+          paddingY={1}
+          gap={0}
+        >
+          <Text color={theme.accent} bold>
+            Configuration
+          </Text>
+          <Text color={theme.muted}>file     {getConfigPath()}</Text>
+          <Text color={theme.muted}>provider {config.provider} ({config.protocol})</Text>
+          <Text color={theme.muted}>baseUrl  {config.baseUrl}</Text>
+          <Text color={theme.muted}>model    {config.model}</Text>
+          <Text color={theme.muted}>langs    {config.nativeLang} ⇄ {config.secondaryLang}</Text>
+          <Text color={theme.muted}>theme    {config.theme}</Text>
+          <Text color={theme.muted}>rex      split={config.rex.split} ratio={config.rex.ratio}%</Text>
+          <Box marginTop={1}>
+            <Text color={theme.dim}>
+              Run `ezdict config magpie` to auto-connect Magpie, or `ezdict config set model &lt;name&gt;`
+            </Text>
+          </Box>
+        </Box>
+      ) : null}
+
+      {/* Keybar */}
+      <Box justifyContent="space-between">
+        <Text color={theme.dim}>
+          {tab === 'translate'
+            ? '[Tab] views · [/] search · [v] clip · [s] save · [y] copy · [f] flip · [q] quit'
+            : tab === 'config'
+              ? '[Tab] views · [1-4] jump · [q] quit'
+              : '[j/k] move · [Enter] open · [s] save · [d] delete · [y] copy · [Tab] views · [q] quit'}
+        </Text>
+        {status ? <Text color={theme.success}>{status}</Text> : null}
+      </Box>
+    </Box>
+  );
+}
