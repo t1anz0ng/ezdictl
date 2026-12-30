@@ -1,34 +1,43 @@
 import type { LangDetection, TextKind } from './types';
 
+export interface LanguageOption {
+  code: string;
+  short: string;
+  label: string;
+  nativeName: string;
+  aliases: string[];
+}
+
+export const SUPPORTED_LANGUAGES: LanguageOption[] = [
+  { code: 'zh-CN', short: 'ZH', label: 'Chinese (Simplified)', nativeName: '简体中文', aliases: ['zh', 'cn', 'zh-hans', 'chinese', '中文', '简体', '汉语', 'mandarin'] },
+  { code: 'zh-TW', short: 'ZH-TW', label: 'Chinese (Traditional)', nativeName: '繁體中文', aliases: ['tw', 'hk', 'zh-hk', 'zh-hant', 'traditional', '繁體', '繁体', '粤语'] },
+  { code: 'en', short: 'EN', label: 'English', nativeName: 'English', aliases: ['en-us', 'en-gb', 'eng', 'english', '英语', '英文'] },
+  { code: 'ja', short: 'JA', label: 'Japanese', nativeName: '日本語', aliases: ['jp', 'jpn', 'japanese', '日语', '日文'] },
+  { code: 'ko', short: 'KO', label: 'Korean', nativeName: '한국어', aliases: ['kr', 'kor', 'korean', '韩语', '韩文'] },
+  { code: 'fr', short: 'FR', label: 'French', nativeName: 'Français', aliases: ['fra', 'french', '法语', '法文'] },
+  { code: 'es', short: 'ES', label: 'Spanish', nativeName: 'Español', aliases: ['spa', 'spanish', '西班牙语', '西语'] },
+  { code: 'de', short: 'DE', label: 'German', nativeName: 'Deutsch', aliases: ['ger', 'deu', 'german', '德语', '德文'] },
+  { code: 'pt', short: 'PT', label: 'Portuguese', nativeName: 'Português', aliases: ['pt-br', 'pt-pt', 'por', 'portuguese', '葡萄牙语', '葡语'] },
+  { code: 'it', short: 'IT', label: 'Italian', nativeName: 'Italiano', aliases: ['ita', 'italian', '意大利语'] },
+  { code: 'ru', short: 'RU', label: 'Russian', nativeName: 'Русский', aliases: ['rus', 'russian', '俄语', '俄文'] },
+  { code: 'ar', short: 'AR', label: 'Arabic', nativeName: 'العربية', aliases: ['ara', 'arabic', '阿拉伯语'] },
+  { code: 'th', short: 'TH', label: 'Thai', nativeName: 'ไทย', aliases: ['tha', 'thai', '泰语'] },
+  { code: 'vi', short: 'VI', label: 'Vietnamese', nativeName: 'Tiếng Việt', aliases: ['vn', 'vie', 'vietnamese', '越南语'] },
+  { code: 'nl', short: 'NL', label: 'Dutch', nativeName: 'Nederlands', aliases: ['nld', 'dutch', '荷兰语'] },
+  { code: 'tr', short: 'TR', label: 'Turkish', nativeName: 'Türkçe', aliases: ['tur', 'turkish', '土耳其语'] },
+  { code: 'id', short: 'ID', label: 'Indonesian', nativeName: 'Bahasa Indonesia', aliases: ['ind', 'indonesian', '印尼语'] },
+  { code: 'pl', short: 'PL', label: 'Polish', nativeName: 'Polski', aliases: ['pol', 'polish', '波兰语'] },
+  { code: 'hi', short: 'HI', label: 'Hindi', nativeName: 'हिन्दी', aliases: ['hin', 'hindi', '印地语'] },
+  { code: 'sv', short: 'SV', label: 'Swedish', nativeName: 'Svenska', aliases: ['swe', 'swedish', '瑞典语'] },
+];
+
 const LANG_LABELS: Record<string, string> = {
-  en: 'English',
-  'zh-CN': 'Chinese (Simplified)',
-  'zh-TW': 'Chinese (Traditional)',
-  ja: 'Japanese',
-  ko: 'Korean',
-  fr: 'French',
-  es: 'Spanish',
-  de: 'German',
-  ru: 'Russian',
-  ar: 'Arabic',
-  th: 'Thai',
-  vi: 'Vietnamese',
+  ...Object.fromEntries(SUPPORTED_LANGUAGES.map((l) => [l.code, l.label])),
   auto: 'Auto',
 };
 
 const LANG_SHORT: Record<string, string> = {
-  en: 'EN',
-  'zh-CN': 'ZH',
-  'zh-TW': 'ZH-TW',
-  ja: 'JA',
-  ko: 'KO',
-  fr: 'FR',
-  es: 'ES',
-  de: 'DE',
-  ru: 'RU',
-  ar: 'AR',
-  th: 'TH',
-  vi: 'VI',
+  ...Object.fromEntries(SUPPORTED_LANGUAGES.map((l) => [l.code, l.short])),
   auto: 'AUTO',
 };
 
@@ -156,25 +165,55 @@ const ZH_SLANG_TERMS = new Set([
 
 export function normalizeLangCode(raw: string): string {
   const value = raw.trim().toLowerCase().replace(/_/g, '-');
-  if (value === 'zh' || value === 'cn' || value === 'zh-cn' || value === 'zh-hans' || value === 'chinese') {
-    return 'zh-CN';
+  if (!value) return raw.trim();
+  for (const lang of SUPPORTED_LANGUAGES) {
+    if (
+      lang.code.toLowerCase() === value ||
+      lang.short.toLowerCase() === value ||
+      lang.label.toLowerCase() === value ||
+      lang.nativeName.toLowerCase() === value ||
+      lang.aliases.includes(value)
+    ) {
+      return lang.code;
+    }
   }
-  if (value === 'zh-tw' || value === 'zh-hk' || value === 'zh-hant' || value === 'tw') {
-    return 'zh-TW';
-  }
-  if (value === 'en' || value === 'en-us' || value === 'en-gb' || value === 'english') {
-    return 'en';
-  }
-  if (value === 'ja' || value === 'jp' || value === 'japanese') return 'ja';
-  if (value === 'ko' || value === 'kr' || value === 'korean') return 'ko';
-  if (value === 'fr' || value === 'french') return 'fr';
-  if (value === 'es' || value === 'spanish') return 'es';
-  if (value === 'de' || value === 'german') return 'de';
-  if (value === 'ru' || value === 'russian') return 'ru';
-  if (value === 'ar' || value === 'arabic') return 'ar';
-  if (value === 'th' || value === 'thai') return 'th';
-  if (value === 'vi' || value === 'vietnamese') return 'vi';
   return raw.trim();
+}
+
+export function filterLanguages(query: string): LanguageOption[] {
+  const trimmed = query.trim().toLowerCase();
+  if (!trimmed) return SUPPORTED_LANGUAGES;
+  const tokens = trimmed.split(/\s+/).filter(Boolean);
+
+  const scored: Array<{ lang: LanguageOption; score: number }> = [];
+  for (const lang of SUPPORTED_LANGUAGES) {
+    const haystack = [
+      lang.code,
+      lang.short,
+      lang.label,
+      lang.nativeName,
+      ...lang.aliases,
+    ]
+      .join(' ')
+      .toLowerCase();
+
+    if (!tokens.every((tok) => haystack.includes(tok))) continue;
+
+    let score = 10;
+    const code = lang.code.toLowerCase();
+    const short = lang.short.toLowerCase();
+    const label = lang.label.toLowerCase();
+    if (code === trimmed || short === trimmed || lang.aliases.includes(trimmed)) {
+      score = 100;
+    } else if (code.startsWith(trimmed) || short.startsWith(trimmed) || label.startsWith(trimmed)) {
+      score = 60;
+    } else if (lang.nativeName.toLowerCase().includes(trimmed)) {
+      score = 50;
+    }
+    scored.push({ lang, score });
+  }
+
+  return scored.sort((a, b) => b.score - a.score).map((s) => s.lang);
 }
 
 export function langLabel(code: string): string {

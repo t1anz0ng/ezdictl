@@ -3,6 +3,7 @@ import {
   detectLanguageCode,
   detectQuery,
   detectTextKind,
+  filterLanguages,
   langShort,
   normalizeLangCode,
   pickTargetLang,
@@ -46,5 +47,16 @@ describe('lang detection', () => {
     expect(q.code).toBe('en');
     expect(q.targetLang).toBe('ja');
     expect(q.kind).toBe('slang');
+  });
+
+  test('searches languages by short code, full English name, alias, and native name', () => {
+    expect(filterLanguages('jp')[0]?.code).toBe('ja');
+    expect(filterLanguages('japanese')[0]?.code).toBe('ja');
+    expect(filterLanguages('法语')[0]?.code).toBe('fr');
+    expect(filterLanguages('zh')[0]?.code).toBe('zh-CN');
+    expect(filterLanguages('traditional')[0]?.code).toBe('zh-TW');
+    expect(filterLanguages('pt-br')[0]?.code).toBe('pt');
+    expect(normalizeLangCode('法语')).toBe('fr');
+    expect(normalizeLangCode('jp')).toBe('ja');
   });
 });

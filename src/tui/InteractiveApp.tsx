@@ -8,6 +8,7 @@ import { VocabStore } from '../core/store';
 import type { EzdictConfig, TranslationResult, VocabEntry } from '../core/types';
 import { ConfigPanel } from './ConfigPanel';
 import { Header } from './Header';
+import { LangPicker } from './LangPicker';
 import { ModelPicker } from './ModelPicker';
 import { ResultCard } from './ResultCard';
 import { TextInput } from './TextInput';
@@ -59,6 +60,7 @@ export function InteractiveApp({
   const [entries, setEntries] = useState<VocabEntry[]>([]);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [pickingModel, setPickingModel] = useState(false);
+  const [pickingLang, setPickingLang] = useState<'nativeLang' | 'secondaryLang' | null>(null);
   const [editingConfig, setEditingConfig] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -196,7 +198,7 @@ export function InteractiveApp({
   const stats = useMemo(() => store.stats(), [store, entries, saved, result]);
 
   useInput((keyChar, key) => {
-    if (pickingModel || editingConfig) return;
+    if (pickingModel || pickingLang || editingConfig) return;
     if (key.ctrl && keyChar === 'c') {
       exit();
       return;
@@ -356,6 +358,17 @@ export function InteractiveApp({
           }}
           onCancel={() => setPickingModel(false)}
         />
+      ) : pickingLang ? (
+        <LangPicker
+          title={pickingLang === 'nativeLang' ? 'Choose native language' : 'Choose secondary language'}
+          currentCode={cfg[pickingLang]}
+          theme={theme}
+          onSelect={(code) => {
+            applyConfig({ ...cfg, [pickingLang]: code }, `${pickingLang} → ${code}`);
+            setPickingLang(null);
+          }}
+          onCancel={() => setPickingLang(null)}
+        />
       ) : (
         <>
 
@@ -473,6 +486,7 @@ export function InteractiveApp({
           theme={theme}
           onChange={applyConfig}
           onOpenModelPicker={() => setPickingModel(true)}
+          onOpenLangPicker={(field) => setPickingLang(field)}
           onEditingChange={setEditingConfig}
         />
       ) : null}

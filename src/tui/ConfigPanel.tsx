@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Box, Text, useInput } from 'ink';
 import { PROVIDER_PRESETS, getConfigPath } from '../core/config';
+import { SUPPORTED_LANGUAGES, langLabel } from '../core/lang';
 import type {
   EzdictConfig,
   Protocol,
@@ -15,7 +16,7 @@ import type { ThemePalette } from './theme';
 const PROVIDERS: ProviderPreset[] = ['magpie', 'openai', 'anthropic', 'openrouter', 'ollama', 'custom'];
 const PROTOCOLS: Protocol[] = ['openai', 'anthropic'];
 const REASONING_LEVELS: ReasoningEffort[] = ['', 'none', 'minimal', 'low', 'medium', 'high'];
-const LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'fr', 'es', 'de'];
+const LANGS = SUPPORTED_LANGUAGES.map((l) => l.code);
 const THEMES: ThemeName[] = ['catppuccin', 'tokyo', 'github', 'mono'];
 const REX_SPLITS: RexSplitMode[] = ['right', 'below', 'tab'];
 
@@ -37,8 +38,8 @@ const FIELDS: Array<{ id: FieldId; label: string; hint: string }> = [
   { id: 'protocol', label: 'protocol', hint: '←/→ openai/anthropic' },
   { id: 'model', label: 'model', hint: 'Enter search picker' },
   { id: 'reasoningEffort', label: 'reasoning', hint: '←/→ effort' },
-  { id: 'nativeLang', label: 'nativeLang', hint: '←/→ cycle' },
-  { id: 'secondaryLang', label: 'secondaryLang', hint: '←/→ cycle' },
+  { id: 'nativeLang', label: 'nativeLang', hint: 'Enter search · ←/→ cycle' },
+  { id: 'secondaryLang', label: 'secondaryLang', hint: 'Enter search · ←/→ cycle' },
   { id: 'theme', label: 'theme', hint: '←/→ live preview' },
   { id: 'autoDetect', label: 'autoDetect', hint: 'Enter/←/→ toggle' },
   { id: 'baseUrl', label: 'baseUrl', hint: 'Enter edit' },
@@ -57,6 +58,7 @@ interface ConfigPanelProps {
   theme: ThemePalette;
   onChange: (next: EzdictConfig, message: string) => void;
   onOpenModelPicker: () => void;
+  onOpenLangPicker: (field: 'nativeLang' | 'secondaryLang') => void;
   onEditingChange?: (editing: boolean) => void;
 }
 
@@ -65,6 +67,7 @@ export function ConfigPanel({
   theme,
   onChange,
   onOpenModelPicker,
+  onOpenLangPicker,
   onEditingChange,
 }: ConfigPanelProps) {
   const [selectedIdx, setSelectedIdx] = useState(2); // start on model (most common)
@@ -194,6 +197,8 @@ export function ConfigPanel({
       if (key.return) {
         if (current.id === 'model') {
           onOpenModelPicker();
+        } else if (current.id === 'nativeLang' || current.id === 'secondaryLang') {
+          onOpenLangPicker(current.id);
         } else if (current.id === 'baseUrl') {
           startEditUrl();
         } else {
@@ -215,9 +220,9 @@ export function ConfigPanel({
       case 'reasoningEffort':
         return config.reasoningEffort || 'auto';
       case 'nativeLang':
-        return config.nativeLang;
+        return `${config.nativeLang} (${langLabel(config.nativeLang)})`;
       case 'secondaryLang':
-        return config.secondaryLang;
+        return `${config.secondaryLang} (${langLabel(config.secondaryLang)})`;
       case 'theme':
         return config.theme;
       case 'autoDetect':
