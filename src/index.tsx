@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
+import { existsSync } from 'node:fs';
 import { render } from 'ink';
 import { readClipboard } from './core/clipboard';
-import { getDefaultDbPath, loadConfig } from './core/config';
+import { getConfigPath, getDefaultDbPath, isConfigReady, loadConfig } from './core/config';
 import { DEMO_RESULTS, DEMO_VOCAB } from './core/demo';
 import { detectQuery } from './core/lang';
 import { translateWithLLM } from './core/llm';
@@ -12,7 +13,7 @@ import { readCachedUpdateInfo } from './core/updater';
 import { runConfigCommand } from './commands/config';
 import { runModelCommand } from './commands/model';
 import { runRexCommand } from './commands/rex';
-import { runSetupCommand } from './commands/setup';
+import { runSetupCommand, runSetupWizard } from './commands/setup';
 import { runUpdateCommand } from './commands/update';
 import { runVocabCommand } from './commands/vocab';
 import { InteractiveApp } from './tui/InteractiveApp';
@@ -221,7 +222,7 @@ function getUpdateBadge(config: EzdictConfig): string | undefined {
 
 async function main(): Promise<number> {
   const parsed = parseCliArgs(process.argv.slice(2));
-  const config = loadConfig();
+  let config = loadConfig();
 
   if (parsed.model) config.model = parsed.model;
   if (parsed.theme) config.theme = parsed.theme;
@@ -321,6 +322,24 @@ async function main(): Promise<number> {
     }
 
     const updateBadge = getUpdateBadge(config);
+
+    // First-run auto-onboarding in TTY when no config file & no API key exist yet
+    if (
+      process.stdout.isTTY &&
+      process.stdin.isTTY &&
+      !existsSync(getConfigPath()) &&
+      !isConfigReady(config) &&
+      !parsed.plain &&
+      !parsed.json
+    ) {
+      const configured = await runSetupWizard({ pendingQuery: query || undefined });
+      if (!configured) return 0;
+      config = {
+        ...configured,
+        ...(parsed.model ? { model: parsed.model } : {}),
+        ...(parsed.theme ? { theme: parsed.theme } : {}),
+      };
+    }
 
     // No query: launch full interactive TUI when attached to a TTY
     if (!query) {

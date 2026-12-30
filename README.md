@@ -88,11 +88,18 @@ No Magpie required. Configure `ezdict` in whichever way you prefer — interacti
 
 ### Option 1: Interactive setup wizard (recommended)
 
+On first run in a terminal (when no config file and no API key env var exist yet), `ezdict` launches the 5-step Ink setup wizard automatically — and if you ran `ezdict <query>`, it immediately continues translating after saving. You can also launch it anytime with:
+
 ```bash
 ezdict setup
 ```
 
-Prompts you to choose a provider (`openai`, `anthropic`, `openrouter`, `ollama`, `custom`, or optional `magpie`), base URL, API key or env var, model, languages, and theme. If a local Magpie gateway is detected running, it is highlighted as a convenient option.
+Steps:
+1. **Provider** — pick `openai`, `anthropic`, `openrouter`, `ollama`, `custom`, or optional `magpie` (auto-highlighted with `recommended` only when running locally; detected env keys are badged too).
+2. **Connect** — configure protocol (when applicable), base URL, and masked API key (or leave blank to keep using env vars).
+3. **Model** — reuses the searchable live model picker (with curated fallback and custom model ID support).
+4. **Style** — choose default language pair and color theme with live preview.
+5. **Finish** — runs a quick connectivity check, writes `~/.config/ezdict/config.json`, and starts immediately.
 
 ### Option 2: Direct config file or CLI (`~/.config/ezdict/config.json`)
 

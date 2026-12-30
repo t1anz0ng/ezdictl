@@ -8,6 +8,7 @@ interface TextInputProps {
   onSubmit: (value: string) => void;
   placeholder?: string;
   focus?: boolean;
+  mask?: boolean;
   theme: ThemePalette;
 }
 
@@ -17,6 +18,7 @@ export function TextInput({
   onSubmit,
   placeholder = '',
   focus = true,
+  mask = false,
   theme,
 }: TextInputProps) {
   const [cursor, setCursor] = useState(value.length);
@@ -88,9 +90,10 @@ export function TextInput({
     );
   }
 
-  const before = value.slice(0, cursor);
-  const current = value[cursor] ?? '';
-  const after = value.slice(cursor + (current ? 1 : 0));
+  const displayValue = mask ? '•'.repeat(value.length) : value;
+  const before = displayValue.slice(0, cursor);
+  const current = displayValue[cursor] ?? '';
+  const after = displayValue.slice(cursor + (current ? 1 : 0));
 
   return (
     <Text color={theme.text}>
