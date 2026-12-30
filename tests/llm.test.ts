@@ -35,6 +35,24 @@ describe('llm parser and streaming client', () => {
     expect(partial.examples).toEqual([]);
   });
 
+  test('salvages truncated JSON cleanly instead of dumping raw JSON', () => {
+    const truncated =
+      '{"translation":"đụ má mày (đmm)","phonetic":"/ˌsiː.ɛnˈɛm/","kind":"slang","register":"rude","definitionEn":"A vulgar internet abbreviation.","meanings":[{"partOfSpeech":"slang","gloss":"Câu chửi tục"}],"nuance":"Common online.","toneWarning":"Very vulgar.","examples":[{"source":"He typed cnm.","target":"Nó gõ đmm."},{"source":"She is a CNM at the local';
+    const result = parseTranslationOutput(truncated, {
+      query: 'cnm',
+      sourceLang: 'en',
+      targetLang: 'vi',
+      kind: 'word',
+    });
+    expect(result.translation).toBe('đụ má mày (đmm)');
+    expect(result.kind).toBe('slang');
+    expect(result.register).toBe('rude');
+    expect(result.definitionEn).toBe('A vulgar internet abbreviation.');
+    expect(result.meanings).toEqual([{ partOfSpeech: 'slang', gloss: 'Câu chửi tục' }]);
+    expect(result.toneWarning).toBe('Very vulgar.');
+    expect(result.examples).toEqual([{ source: 'He typed cnm.', target: 'Nó gõ đmm.' }]);
+  });
+
   test('falls back gracefully when model returns plain prose', () => {
     const result = parseTranslationOutput('literally just plain text', {
       query: 'test',

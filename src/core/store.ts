@@ -189,6 +189,10 @@ export class VocabStore {
     if (!row) return null;
     try {
       const result = JSON.parse(row.result_json) as TranslationResult;
+      // Treat legacy poisoned cache rows containing raw truncated JSON as cache misses
+      if (typeof result.translation === 'string' && /^\s*\{\s*"translation"\s*:/.test(result.translation)) {
+        return null;
+      }
       return { entry: rowToEntry(row), result };
     } catch {
       return null;

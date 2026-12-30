@@ -153,6 +153,8 @@ function stripCodeFences(text: string): string {
   const trimmed = text.trim();
   const fenceMatch = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
   if (fenceMatch && fenceMatch[1]) return fenceMatch[1].trim();
+  const unclosedFence = trimmed.match(/^```(?:json)?\s*([\s\S]*)$/i);
+  if (unclosedFence && unclosedFence[1]) return unclosedFence[1].trim();
   const firstBrace = trimmed.indexOf('{');
   const lastBrace = trimmed.lastIndexOf('}');
   if (firstBrace !== -1 && lastBrace > firstBrace) {
@@ -250,6 +252,33 @@ export function parseTranslationOutput(
       raw: rawText,
     };
   } catch {
+    // Salvage structured fields when JSON is truncated (e.g. hit max_tokens) or missing a closing brace
+    const salvaged = parsePartialTranslation(cleaned, meta);
+    if (salvaged.translation) {
+      return {
+        query: meta.query,
+        sourceLang: meta.sourceLang,
+        targetLang: meta.targetLang,
+        kind: normalizeKind(salvaged.kind, meta.kind),
+        register: salvaged.register,
+        phonetic: salvaged.phonetic,
+        translation: salvaged.translation,
+        definitionEn: salvaged.definitionEn,
+        meanings: salvaged.meanings ?? [],
+        nuance: salvaged.nuance,
+        origin: salvaged.origin,
+        toneWarning: salvaged.toneWarning,
+        examples: salvaged.examples ?? [],
+        synonyms: salvaged.synonyms ?? [],
+        antonyms: salvaged.antonyms ?? [],
+        related: salvaged.related ?? [],
+        model: meta.model,
+        provider: meta.provider,
+        latencyMs: meta.latencyMs,
+        raw: rawText,
+      };
+    }
+
     return {
       query: meta.query,
       sourceLang: meta.sourceLang,
@@ -415,7 +444,7 @@ export async function translateWithLLM(req: TranslateRequest): Promise<Translati
         },
         body: JSON.stringify({
           model: config.model,
-          max_tokens: req.fast ? 360 : 760,
+          max_tokens: req.fast ? 512 : 1536,
           temperature: config.temperature,
           stream: true,
           system: systemPrompt,
@@ -432,7 +461,7 @@ export async function translateWithLLM(req: TranslateRequest): Promise<Translati
       const payload: Record<string, unknown> = {
         model: config.model,
         temperature: config.temperature,
-        max_tokens: req.fast ? 360 : 760,
+        max_tokens: req.fast ? 512 : 1536,
         stream: true,
         messages: [
           { role: 'system', content: systemPrompt },
