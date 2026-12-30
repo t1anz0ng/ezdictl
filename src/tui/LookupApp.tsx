@@ -8,6 +8,7 @@ import { speakText, stopSpeech } from '../core/tts';
 import type { EzdictConfig, TranslationResult } from '../core/types';
 import { Header } from './Header';
 import { ResultCard } from './ResultCard';
+import { Spinner } from './Spinner';
 import { TextInput } from './TextInput';
 import { getTheme } from './theme';
 import { useTerminalSize } from './useTerminalSize';
@@ -56,6 +57,7 @@ export function LookupApp({
   const [cached, setCached] = useState(false);
   const [lookupCount, setLookupCount] = useState(0);
   const [status, setStatus] = useState('');
+  const [ttsState, setTtsState] = useState<'idle' | 'loading' | 'playing'>('idle');
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const abortRef = useRef<AbortController | null>(null);
@@ -197,9 +199,19 @@ export function LookupApp({
       }
       if (input === 'p' && result) {
         const spoken = (result.normalized || result.query).trim();
-        void speakText(spoken, result.sourceLang, config)
-          .then((msg) => setStatus(msg))
-          .catch((err) => setStatus(err instanceof Error ? err.message : 'TTS failed'));
+        setTtsState('loading');
+        setStatus('Loading audio…');
+        void speakText(spoken, result.sourceLang, config, {
+          onEnded: () => setTtsState('idle'),
+        })
+          .then((msg) => {
+            setTtsState('playing');
+            setStatus(msg);
+          })
+          .catch((err) => {
+            setTtsState('idle');
+            setStatus(err instanceof Error ? err.message : 'TTS failed');
+          });
         return;
       }
       if (input === 'r') {
@@ -273,10 +285,14 @@ export function LookupApp({
                 ? `[p] speak · [s] ${saved ? 'unsave' : 'save'} · [y] copy · [/] new · [q] quit`
                 : `[p] speak · [s] ${saved ? 'unsave' : 'save'} · [y] copy translation · [f] flip · [r] refresh · [/] new · [q] quit`}
             </Text>
-            {status ? (
+            {ttsState === 'loading' ? (
               <Box flexShrink={0}>
-                <Text color={theme.success} wrap="truncate-end">
-                  {status}
+                <Spinner color={theme.warning} label="Loading audio…" />
+              </Box>
+            ) : status ? (
+              <Box flexShrink={0}>
+                <Text color={ttsState === 'playing' ? theme.accentSoft : theme.success} wrap="truncate-end">
+                  {ttsState === 'playing' ? `♪ ${status}` : status}
                 </Text>
               </Box>
             ) : null}

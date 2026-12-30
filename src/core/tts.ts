@@ -92,7 +92,11 @@ function findAudioPlayer(): string[] | null {
   return null;
 }
 
-function spawnDetached(cmd: string[], tempFile: string | null = null): void {
+function spawnDetached(
+  cmd: string[],
+  tempFile: string | null = null,
+  onEnded?: () => void,
+): void {
   stopSpeech();
   activeTempFile = tempFile;
   const proc = Bun.spawn(cmd, {
@@ -109,10 +113,11 @@ function spawnDetached(cmd: string[], tempFile: string | null = null): void {
     } else {
       cleanupTempFile(tempFile);
     }
+    onEnded?.();
   });
 }
 
-function speakWithSystem(text: string, lang: string): string {
+function speakWithSystem(text: string, lang: string, onEnded?: () => void): string {
   const cleaned = text.trim();
   if (!cleaned) throw new Error('Nothing to pronounce');
 
@@ -120,18 +125,18 @@ function speakWithSystem(text: string, lang: string): string {
     if (!Bun.which('say')) throw new Error('macOS "say" command not found');
     const voice = pickMacVoice(lang);
     const args = voice ? ['say', '-v', voice, cleaned] : ['say', cleaned];
-    spawnDetached(args);
+    spawnDetached(args, null, onEnded);
     return voice ? `Speaking (${voice})` : 'Speaking…';
   }
 
   if (process.platform === 'linux') {
     const espeak = Bun.which('espeak-ng') ? 'espeak-ng' : Bun.which('espeak') ? 'espeak' : null;
     if (espeak) {
-      spawnDetached([espeak, cleaned]);
+      spawnDetached([espeak, cleaned], null, onEnded);
       return `Speaking (${espeak})`;
     }
     if (Bun.which('spd-say')) {
-      spawnDetached(['spd-say', cleaned]);
+      spawnDetached(['spd-say', cleaned], null, onEnded);
       return 'Speaking (spd-say)';
     }
     throw new Error('No system TTS found. Install espeak-ng or speech-dispatcher, or set tts.mode to "api".');
@@ -140,7 +145,11 @@ function speakWithSystem(text: string, lang: string): string {
   throw new Error('System TTS is not supported on this platform. Set tts.mode to "api" in Config.');
 }
 
-async function speakWithApi(text: string, config: EzdictConfig): Promise<string> {
+async function speakWithApi(
+  text: string,
+  config: EzdictConfig,
+  onEnded?: () => void,
+): Promise<string> {
   const player = findAudioPlayer();
   if (!player) {
     throw new Error('No audio player found (need afplay on macOS, or mpv/ffplay/mpg123 on Linux).');
@@ -186,7 +195,7 @@ async function speakWithApi(text: string, config: EzdictConfig): Promise<string>
     const ext = inferAudioExt(response.headers.get('content-type'), bytes);
     const tempPath = join(tmpdir(), `ezdict-tts-${process.pid}-${Date.now()}${ext}`);
     writeFileSync(tempPath, bytes);
-    spawnDetached([...player, tempPath], tempPath);
+    spawnDetached([...player, tempPath], tempPath, onEnded);
     return `Speaking (${voice})`;
   } finally {
     clearTimeout(timer);
@@ -197,11 +206,12 @@ export async function speakText(
   text: string,
   lang: string,
   config: EzdictConfig,
+  opts: { onEnded?: () => void } = {},
 ): Promise<string> {
   const cleaned = text.trim();
   if (!cleaned) throw new Error('Nothing to pronounce');
   if (config.tts.mode === 'api') {
-    return await speakWithApi(cleaned, config);
+    return await speakWithApi(cleaned, config, opts.onEnded);
   }
-  return speakWithSystem(cleaned, lang);
+  return speakWithSystem(cleaned, lang, opts.onEnded);
 }

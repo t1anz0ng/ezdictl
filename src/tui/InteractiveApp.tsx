@@ -13,6 +13,7 @@ import { Header } from './Header';
 import { LangPicker } from './LangPicker';
 import { ModelPicker } from './ModelPicker';
 import { ResultCard } from './ResultCard';
+import { Spinner } from './Spinner';
 import { TextInput } from './TextInput';
 import { getTheme } from './theme';
 import { useMouseClick } from './useMouseClick';
@@ -66,6 +67,7 @@ export function InteractiveApp({
   const [cached, setCached] = useState(false);
   const [lookupCount, setLookupCount] = useState(0);
   const [status, setStatus] = useState('');
+  const [ttsState, setTtsState] = useState<'idle' | 'loading' | 'playing'>('idle');
   const [entries, setEntries] = useState<VocabEntry[]>([]);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [pickingModel, setPickingModel] = useState<'model' | 'ttsModel' | null>(null);
@@ -326,9 +328,19 @@ export function InteractiveApp({
       }
       if (keyChar === 'p' && result) {
         const spoken = (result.normalized || result.query).trim();
-        void speakText(spoken, result.sourceLang, cfg)
-          .then((msg) => setStatus(msg))
-          .catch((err) => setStatus(err instanceof Error ? err.message : 'TTS failed'));
+        setTtsState('loading');
+        setStatus('Loading audio…');
+        void speakText(spoken, result.sourceLang, cfg, {
+          onEnded: () => setTtsState('idle'),
+        })
+          .then((msg) => {
+            setTtsState('playing');
+            setStatus(msg);
+          })
+          .catch((err) => {
+            setTtsState('idle');
+            setStatus(err instanceof Error ? err.message : 'TTS failed');
+          });
         return;
       }
       if (keyChar === 'r' && (input.trim() || images.length > 0)) {
@@ -421,9 +433,19 @@ export function InteractiveApp({
   const triggerSpeak = useCallback(() => {
     if (!result) return;
     const spoken = (result.normalized || result.query).trim();
-    void speakText(spoken, result.sourceLang, cfg)
-      .then((msg) => setStatus(msg))
-      .catch((err) => setStatus(err instanceof Error ? err.message : 'TTS failed'));
+    setTtsState('loading');
+    setStatus('Loading audio…');
+    void speakText(spoken, result.sourceLang, cfg, {
+      onEnded: () => setTtsState('idle'),
+    })
+      .then((msg) => {
+        setTtsState('playing');
+        setStatus(msg);
+      })
+      .catch((err) => {
+        setTtsState('idle');
+        setStatus(err instanceof Error ? err.message : 'TTS failed');
+      });
   }, [cfg, result]);
 
   const triggerSave = useCallback(() => {
@@ -484,7 +506,15 @@ export function InteractiveApp({
         { label: '[m] model', onClick: () => setPickingModel('model') },
       ];
       if (!isNarrow) items.push({ label: '[v] paste', onClick: triggerPaste });
-      items.push({ label: '[p] speak', onClick: triggerSpeak });
+      items.push({
+        label:
+          ttsState === 'loading'
+            ? '[p] loading…'
+            : ttsState === 'playing'
+              ? '[p] ♪ playing'
+              : '[p] speak',
+        onClick: triggerSpeak,
+      });
       items.push({ label: '[s] save', onClick: triggerSave });
       items.push({ label: '[y] copy', onClick: triggerCopy });
       if (!isNarrow) items.push({ label: '[f] flip', onClick: triggerFlip });
@@ -537,6 +567,7 @@ export function InteractiveApp({
     triggerPaste,
     triggerSave,
     triggerSpeak,
+    ttsState,
   ]);
 
   useMouseClick(
@@ -806,10 +837,14 @@ export function InteractiveApp({
               ))}
             </Text>
           </Box>
-          {status ? (
+          {ttsState === 'loading' ? (
             <Box flexShrink={0}>
-              <Text color={theme.success} wrap="truncate-end">
-                {status}
+              <Spinner color={theme.warning} label="Loading audio…" />
+            </Box>
+          ) : status ? (
+            <Box flexShrink={0}>
+              <Text color={ttsState === 'playing' ? theme.accentSoft : theme.success} wrap="truncate-end">
+                {ttsState === 'playing' ? `♪ ${status}` : status}
               </Text>
             </Box>
           ) : null}
