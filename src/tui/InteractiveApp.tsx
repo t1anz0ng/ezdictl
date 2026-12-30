@@ -608,6 +608,7 @@ export function InteractiveApp({
           onOpenModelPicker={() => setPickingModel(true)}
           onOpenLangPicker={(field) => setPickingLang(field)}
           onEditingChange={setEditingConfig}
+          onStatus={setStatus}
         />
       ) : null}
 

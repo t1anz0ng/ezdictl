@@ -10,7 +10,10 @@ import type {
   RexSplitMode,
   ThemeName,
   TtsMode,
+  UpdateInfo,
 } from '../core/types';
+import { checkForUpdate, performSelfUpdate, readCachedUpdateInfo } from '../core/updater';
+import { VERSION } from '../version';
 import { TextInput } from './TextInput';
 import type { ThemePalette } from './theme';
 import { useTerminalSize } from './useTerminalSize';
@@ -37,7 +40,8 @@ type FieldId =
   | 'rexSplit'
   | 'saveHistory'
   | 'ttsMode'
-  | 'ttsVoice';
+  | 'ttsVoice'
+  | 'update';
 
 const FIELDS: Array<{ id: FieldId; label: string; hint: string; description: string }> = [
   {
@@ -118,6 +122,12 @@ const FIELDS: Array<{ id: FieldId; label: string; hint: string; description: str
     hint: '←/→ voice',
     description: 'Voice name used when tts.mode is "api" (override tts.model/baseUrl/apiKey in config.json).',
   },
+  {
+    id: 'update',
+    label: 'update',
+    hint: 'Enter check/update',
+    description: 'Check GitHub Releases for a newer ezdict binary and self-update in place.',
+  },
 ];
 
 function cycle<T>(list: readonly T[], current: T, delta: number): T {
@@ -133,6 +143,7 @@ interface ConfigPanelProps {
   onOpenModelPicker: () => void;
   onOpenLangPicker: (field: 'nativeLang' | 'secondaryLang') => void;
   onEditingChange?: (editing: boolean) => void;
+  onStatus?: (message: string) => void;
 }
 
 export function ConfigPanel({
@@ -142,6 +153,7 @@ export function ConfigPanel({
   onOpenModelPicker,
   onOpenLangPicker,
   onEditingChange,
+  onStatus,
 }: ConfigPanelProps) {
   const { columns, rows } = useTerminalSize();
   const visibleFields = config.tts.mode === 'api' ? FIELDS : FIELDS.filter((f) => f.id !== 'ttsVoice');
@@ -151,6 +163,55 @@ export function ConfigPanel({
   const [selectedIdx, setSelectedIdx] = useState(2); // start on model (most common)
   const [editingUrl, setEditingUrl] = useState(false);
   const [urlDraft, setUrlDraft] = useState(config.baseUrl);
+  const [updateState, setUpdateState] = useState<'idle' | 'checking' | 'available' | 'updating' | 'done' | 'error'>(() => {
+    const cached = readCachedUpdateInfo();
+    return cached?.hasUpdate ? 'available' : 'idle';
+  });
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(() => readCachedUpdateInfo());
+  const [updateNote, setUpdateNote] = useState('');
+
+  const handleUpdateAction = async () => {
+    if (updateState === 'checking' || updateState === 'updating') return;
+    if (updateState === 'available' && updateInfo?.hasUpdate) {
+      setUpdateState('updating');
+      setUpdateNote(`Downloading v${updateInfo.latestVersion}…`);
+      onStatus?.(`Updating to v${updateInfo.latestVersion}…`);
+      try {
+        const res = await performSelfUpdate(updateInfo);
+        setUpdateState('done');
+        setUpdateNote(`Updated to v${res.updatedTo} — restart ezdict`);
+        onStatus?.(`Updated to v${res.updatedTo} — restart ezdict`);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setUpdateState('error');
+        setUpdateNote(msg);
+        onStatus?.('Update failed');
+      }
+      return;
+    }
+
+    setUpdateState('checking');
+    setUpdateNote('Checking latest release…');
+    onStatus?.('Checking for updates…');
+    try {
+      const info = await checkForUpdate(config.update.repo, { useCache: false });
+      setUpdateInfo(info);
+      if (info.hasUpdate) {
+        setUpdateState('available');
+        setUpdateNote(`v${info.latestVersion} available — press Enter to install`);
+        onStatus?.(`Update available: v${info.latestVersion}`);
+      } else {
+        setUpdateState('idle');
+        setUpdateNote(`Up to date (v${VERSION})`);
+        onStatus?.(`Up to date (v${VERSION})`);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setUpdateState('error');
+      setUpdateNote(msg);
+      onStatus?.('Update check failed');
+    }
+  };
 
   const startEditUrl = () => {
     setUrlDraft(config.baseUrl);
@@ -273,7 +334,7 @@ export function ConfigPanel({
       }
       const current = visibleFields[Math.min(selectedIdx, visibleFields.length - 1)]!;
       if (key.leftArrow || input === 'h') {
-        if (current.id !== 'model' && current.id !== 'baseUrl') {
+        if (current.id !== 'model' && current.id !== 'baseUrl' && current.id !== 'update') {
           applyDelta(current.id, -1);
         }
         return;
@@ -283,6 +344,8 @@ export function ConfigPanel({
           onOpenModelPicker();
         } else if (current.id === 'baseUrl') {
           startEditUrl();
+        } else if (current.id === 'update') {
+          void handleUpdateAction();
         } else {
           applyDelta(current.id, 1);
         }
@@ -295,6 +358,8 @@ export function ConfigPanel({
           onOpenLangPicker(current.id);
         } else if (current.id === 'baseUrl') {
           startEditUrl();
+        } else if (current.id === 'update') {
+          void handleUpdateAction();
         } else {
           applyDelta(current.id, 1);
         }
@@ -331,6 +396,15 @@ export function ConfigPanel({
         return config.tts.mode;
       case 'ttsVoice':
         return config.tts.voice;
+      case 'update':
+        if (updateState === 'checking') return `v${VERSION} · checking…`;
+        if (updateState === 'updating') return `updating to v${updateInfo?.latestVersion ?? ''}…`;
+        if (updateState === 'done') return `v${updateInfo?.latestVersion ?? VERSION} · restart ezdict`;
+        if (updateState === 'available' && updateInfo?.hasUpdate) {
+          return `v${VERSION} → v${updateInfo.latestVersion}`;
+        }
+        if (updateState === 'error') return `v${VERSION} · retry`;
+        return updateNote ? updateNote : `v${VERSION} · check`;
     }
   };
 
@@ -403,7 +477,7 @@ export function ConfigPanel({
                     bold={selected}
                     wrap="truncate-end"
                   >
-                    {field.id === 'model' || field.id === 'baseUrl'
+                    {field.id === 'model' || field.id === 'baseUrl' || field.id === 'update'
                       ? renderValue(field.id)
                       : `‹ ${renderValue(field.id)} ›`}
                   </Text>
