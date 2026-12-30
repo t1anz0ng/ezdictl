@@ -342,7 +342,7 @@ export function InteractiveApp({
         return;
       }
       if (keyChar === 'y') {
-        setStatus(writeClipboard(current.translation) ? 'Copied' : 'Copy failed');
+        setStatus(writeClipboard(current.translation) ? 'Copied translation' : 'Copy failed');
       }
     }
   });
@@ -506,10 +506,10 @@ export function InteractiveApp({
       <Box justifyContent="space-between">
         <Text color={theme.dim}>
           {tab === 'translate'
-            ? '[Tab] views · [/] search · [m] model · [v] clip · [s] save · [y] copy · [f] flip · [q] quit'
+            ? '[Tab] views · [/] search · [m] model · [v] paste clipboard · [s] save · [y] copy translation · [f] flip · [q] quit'
             : tab === 'config'
               ? '[↑/↓] field · [←/→] change · [Enter] select/edit · [m] model · [Tab] views · [q] quit'
-              : '[j/k] move · [Enter] open · [s] save · [d] delete · [y] copy · [m] model · [q] quit'}
+              : '[j/k] move · [Enter] open · [s] save · [d] delete · [y] copy translation · [m] model · [q] quit'}
         </Text>
         {status ? <Text color={theme.success}>{status}</Text> : null}
       </Box>

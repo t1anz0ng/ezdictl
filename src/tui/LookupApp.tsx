@@ -254,7 +254,7 @@ export function LookupApp({
           <Box marginTop={0} justifyContent="space-between" gap={2}>
             <Text color={theme.dim} wrap="truncate-end">
               <Text color={theme.muted}>[s]</Text> {saved ? 'unsave' : 'save'}  {' '}
-              <Text color={theme.muted}>[y]</Text> copy  {' '}
+              <Text color={theme.muted}>[y]</Text> copy translation  {' '}
               <Text color={theme.muted}>[f]</Text> flip lang  {' '}
               <Text color={theme.muted}>[r]</Text> refresh  {' '}
               <Text color={theme.muted}>[/]</Text> new  {' '}
