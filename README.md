@@ -2,7 +2,7 @@
 
 Fast terminal dictionary & slang translator.
 
-![ezdict Rex agent skill demo (JA → EN)](assets/demo-rex-ja-hd.webp)
+![ezdict demo — Rex split panel & auto-detect JA/DE/EN](assets/demo-ezdict-v2.webp)
 
 ## Features
 
@@ -13,14 +13,6 @@ Fast terminal dictionary & slang translator.
 - **Bring your own model** — OpenAI, Anthropic, OpenRouter, Ollama, any compatible API, or optional local [Magpie](https://github.com/yetone/magpie).
 - **Vocab & Rex panel** — local history/bookmarks/export, `-c` clipboard, and `--rex` split panel.
 - **Auto-update** — prebuilt single binaries with SHA256-verified `ezdict update`.
-
-![ezdict auto-detect EN ⇄ ES preview](assets/preview-auto.png)
-
-| Japanese → English (`やばい`) | German → English (`fremdschämen`) |
-| :---: | :---: |
-| ![Japanese to English preview](assets/preview-ja.png) | ![German to English preview](assets/preview-de.png) |
-
-![Saved vocabulary preview](assets/preview-vocab-intl.png)
 
 ## Install
 
