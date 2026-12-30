@@ -10,21 +10,32 @@ const MAX_VISIBLE_ROWS = 10;
 
 interface ModelPickerProps {
   config: EzdictConfig;
+  title?: string;
+  currentModel?: string;
+  initialSearch?: string;
   onSelect: (model: string) => void;
   onCancel: () => void;
 }
 
-export function ModelPicker({ config, onSelect, onCancel }: ModelPickerProps) {
+export function ModelPicker({
+  config,
+  title = '◆ Switch model',
+  currentModel,
+  initialSearch = '',
+  onSelect,
+  onCancel,
+}: ModelPickerProps) {
+  const activeModel = currentModel ?? config.model;
   const theme = getTheme(config.theme);
   const { columns, rows } = useTerminalSize();
   const isCompact = columns < 72 || rows < 28;
   const isNarrow = columns < 62;
   const visibleRows = Math.max(3, Math.min(MAX_VISIBLE_ROWS, rows - (isCompact ? 11 : 14)));
-  const [models, setModels] = useState<string[]>([config.model]);
+  const [models, setModels] = useState<string[]>([activeModel]);
   const [meta, setMeta] = useState<Record<string, ModelMetadata>>({});
   const [source, setSource] = useState<'loading' | 'live' | 'preset'>('loading');
   const [note, setNote] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialSearch);
   const [selectedIdx, setSelectedIdx] = useState(0);
 
   useEffect(() => {
@@ -107,7 +118,7 @@ export function ModelPicker({ config, onSelect, onCancel }: ModelPickerProps) {
       <Box justifyContent="space-between" width="100%" gap={1}>
         <Box gap={1} flexShrink={1}>
           <Text color={theme.accent} bold wrap="truncate-end">
-            ◆ Switch model
+            {title}
           </Text>
           {!isNarrow ? (
             <Text color={theme.dim} wrap="truncate-end">
@@ -162,7 +173,7 @@ export function ModelPicker({ config, onSelect, onCancel }: ModelPickerProps) {
             const selected = actualIdx === selectedIdx;
             const isCustom = item.startsWith('__custom__:');
             const label = isCustom ? item.slice('__custom__:'.length) : item;
-            const isCurrent = !isCustom && label === config.model;
+            const isCurrent = !isCustom && label === activeModel;
 
             const mInfo = !isCustom ? meta[label] : undefined;
             const detailParts: string[] = [];

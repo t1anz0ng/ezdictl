@@ -40,6 +40,7 @@ type FieldId =
   | 'rexSplit'
   | 'saveHistory'
   | 'ttsMode'
+  | 'ttsModel'
   | 'ttsVoice'
   | 'update';
 
@@ -117,10 +118,16 @@ const FIELDS: Array<{ id: FieldId; label: string; hint: string; description: str
     description: 'Pronunciation engine ([p]): offline system TTS (default) or OpenAI-compatible /v1/audio/speech API.',
   },
   {
+    id: 'ttsModel',
+    label: 'tts.model',
+    hint: 'Enter search picker',
+    description: 'Speech model ID used when tts.mode is "api". Press Enter to pick from live/preset models.',
+  },
+  {
     id: 'ttsVoice',
     label: 'tts.voice',
     hint: '←/→ voice',
-    description: 'Voice name used when tts.mode is "api" (override tts.model/baseUrl/apiKey in config.json).',
+    description: 'Voice name used when tts.mode is "api" (override tts.baseUrl/apiKey in config.json).',
   },
   {
     id: 'update',
@@ -141,6 +148,7 @@ interface ConfigPanelProps {
   theme: ThemePalette;
   onChange: (next: EzdictConfig, message: string) => void;
   onOpenModelPicker: () => void;
+  onOpenTtsModelPicker?: () => void;
   onOpenLangPicker: (field: 'nativeLang' | 'secondaryLang') => void;
   onEditingChange?: (editing: boolean) => void;
   onStatus?: (message: string) => void;
@@ -151,12 +159,16 @@ export function ConfigPanel({
   theme,
   onChange,
   onOpenModelPicker,
+  onOpenTtsModelPicker,
   onOpenLangPicker,
   onEditingChange,
   onStatus,
 }: ConfigPanelProps) {
   const { columns, rows } = useTerminalSize();
-  const visibleFields = config.tts.mode === 'api' ? FIELDS : FIELDS.filter((f) => f.id !== 'ttsVoice');
+  const visibleFields =
+    config.tts.mode === 'api'
+      ? FIELDS
+      : FIELDS.filter((f) => f.id !== 'ttsModel' && f.id !== 'ttsVoice');
   const isCompact = columns < 72 || rows < 30;
   const isNarrow = columns < 62;
   const visibleRows = Math.max(4, Math.min(visibleFields.length, rows - (isCompact ? 9 : 11)));
@@ -334,7 +346,12 @@ export function ConfigPanel({
       }
       const current = visibleFields[Math.min(selectedIdx, visibleFields.length - 1)]!;
       if (key.leftArrow || input === 'h') {
-        if (current.id !== 'model' && current.id !== 'baseUrl' && current.id !== 'update') {
+        if (
+          current.id !== 'model' &&
+          current.id !== 'ttsModel' &&
+          current.id !== 'baseUrl' &&
+          current.id !== 'update'
+        ) {
           applyDelta(current.id, -1);
         }
         return;
@@ -342,6 +359,8 @@ export function ConfigPanel({
       if (key.rightArrow || input === 'l' || input === ' ') {
         if (current.id === 'model') {
           onOpenModelPicker();
+        } else if (current.id === 'ttsModel') {
+          onOpenTtsModelPicker?.();
         } else if (current.id === 'baseUrl') {
           startEditUrl();
         } else if (current.id === 'update') {
@@ -354,6 +373,8 @@ export function ConfigPanel({
       if (key.return) {
         if (current.id === 'model') {
           onOpenModelPicker();
+        } else if (current.id === 'ttsModel') {
+          onOpenTtsModelPicker?.();
         } else if (current.id === 'nativeLang' || current.id === 'secondaryLang') {
           onOpenLangPicker(current.id);
         } else if (current.id === 'baseUrl') {
@@ -394,6 +415,8 @@ export function ConfigPanel({
         return config.storage.saveHistory ? 'on' : 'off';
       case 'ttsMode':
         return config.tts.mode;
+      case 'ttsModel':
+        return config.tts.model;
       case 'ttsVoice':
         return config.tts.voice;
       case 'update':
@@ -469,7 +492,7 @@ export function ConfigPanel({
                   <Text
                     color={
                       selected
-                        ? field.id === 'model'
+                        ? field.id === 'model' || field.id === 'ttsModel'
                           ? theme.success
                           : theme.accentSoft
                         : theme.dim
@@ -477,7 +500,10 @@ export function ConfigPanel({
                     bold={selected}
                     wrap="truncate-end"
                   >
-                    {field.id === 'model' || field.id === 'baseUrl' || field.id === 'update'
+                    {field.id === 'model' ||
+                    field.id === 'ttsModel' ||
+                    field.id === 'baseUrl' ||
+                    field.id === 'update'
                       ? renderValue(field.id)
                       : `‹ ${renderValue(field.id)} ›`}
                   </Text>

@@ -67,7 +67,7 @@ export function InteractiveApp({
   const [status, setStatus] = useState('');
   const [entries, setEntries] = useState<VocabEntry[]>([]);
   const [selectedIdx, setSelectedIdx] = useState(0);
-  const [pickingModel, setPickingModel] = useState(false);
+  const [pickingModel, setPickingModel] = useState<'model' | 'ttsModel' | null>(null);
   const [pickingLang, setPickingLang] = useState<'nativeLang' | 'secondaryLang' | null>(null);
   const [editingConfig, setEditingConfig] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -256,7 +256,7 @@ export function InteractiveApp({
     }
 
     if (keyChar === 'm') {
-      setPickingModel(true);
+      setPickingModel('model');
       return;
     }
     if (keyChar === 'q' || (key.escape && tab !== 'translate')) {
@@ -422,11 +422,20 @@ export function InteractiveApp({
       {pickingModel ? (
         <ModelPicker
           config={cfg}
+          title={pickingModel === 'ttsModel' ? '◆ Switch TTS model' : '◆ Switch model'}
+          currentModel={pickingModel === 'ttsModel' ? cfg.tts.model : cfg.model}
           onSelect={(nextModel) => {
-            applyConfig({ ...cfg, model: nextModel }, `Model → ${nextModel}`);
-            setPickingModel(false);
+            if (pickingModel === 'ttsModel') {
+              applyConfig(
+                { ...cfg, tts: { ...cfg.tts, model: nextModel } },
+                `TTS model → ${nextModel}`,
+              );
+            } else {
+              applyConfig({ ...cfg, model: nextModel }, `Model → ${nextModel}`);
+            }
+            setPickingModel(null);
           }}
-          onCancel={() => setPickingModel(false)}
+          onCancel={() => setPickingModel(null)}
         />
       ) : pickingLang ? (
         <LangPicker
@@ -605,7 +614,8 @@ export function InteractiveApp({
           config={cfg}
           theme={theme}
           onChange={applyConfig}
-          onOpenModelPicker={() => setPickingModel(true)}
+          onOpenModelPicker={() => setPickingModel('model')}
+          onOpenTtsModelPicker={() => setPickingModel('ttsModel')}
           onOpenLangPicker={(field) => setPickingLang(field)}
           onEditingChange={setEditingConfig}
           onStatus={setStatus}
