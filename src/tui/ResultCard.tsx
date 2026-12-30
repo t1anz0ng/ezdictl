@@ -134,7 +134,7 @@ export function ResultCard({
       <Box flexDirection="column">
         <Box justifyContent="space-between" width="100%" gap={2}>
           <Box gap={1} flexShrink={1}>
-            <Text color={theme.text} bold>
+            <Text color={theme.text} bold wrap="truncate-end">
               {headwordText}
             </Text>
             {showPhonetic ? (

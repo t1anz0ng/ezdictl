@@ -21,7 +21,7 @@ describe('tui formatting helpers', () => {
     expect(truncateLine('abc', 0)).toBe('');
   });
 
-  test('formatPastedBadge folds long and multi-line inputs', () => {
+  test('formatPastedBadge folds long and multi-line inputs with CJK display width', () => {
     expect(formatPastedBadge('hello world', 40)).toBeNull();
     expect(formatPastedBadge('line one\nline two\nline three', 50)).toBe(
       '[Pasted · 3 lines · "line one"]',
@@ -31,9 +31,9 @@ describe('tui formatting helpers', () => {
     );
     const longLine = 'a'.repeat(120);
     expect(formatPastedBadge(longLine, 26)).toBe('[Pasted · 120 chars]');
-    expect(formatHeadword('line one\nline two', 40)).toBe(
-      '[Pasted · 2 lines · "line one"]',
-    );
+    // Headword stays clean without "[Pasted]" prefix and truncates CJK by display width
+    expect(formatHeadword('line one\nline two', 40)).toBe('line one line two');
+    expect(formatHeadword('流水线能省一半：同样10面墙', 16)).toBe('流水线能省一半…');
     expect(formatHeadword('serendipity', 20)).toBe('serendipity');
   });
 });
