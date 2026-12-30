@@ -32,16 +32,28 @@ FREEZE_ARGS=(
   --shadow.blur 20
   --shadow.y 8
   --font.size 14
-  --line-height 1.35
+  --line-height 1.32
 )
 
-rm -f assets/preview-zh.png
+rm -f assets/preview.png assets/preview-zh.png
+
+# Combined hero preview showing automatic language detection & bidirectional flip (EN -> ES, then ES -> EN)
+cat > /tmp/ezdict-preview-auto.sh <<EOF
+#!/usr/bin/env bash
+printf '\033[38;2;137;180;250m❯\033[0m \033[1mezdict no cap\033[0m\n'
+"$EZDICT_BIN" --demo 'no cap' --color
+printf '\n\033[38;2;137;180;250m❯\033[0m \033[1mezdict no mames\033[0m\n'
+"$EZDICT_BIN" --demo 'no mames' --color
+EOF
+chmod +x /tmp/ezdict-preview-auto.sh
 
 "$FREEZE_BIN" \
-  --execute "$EZDICT_BIN --demo 'no cap' --color" \
-  --output assets/preview.png \
+  --execute "bash /tmp/ezdict-preview-auto.sh" \
+  --output assets/preview-auto.png \
   --width 960 \
   "${FREEZE_ARGS[@]}"
+
+rm -f /tmp/ezdict-preview-auto.sh
 
 "$FREEZE_BIN" \
   --execute "$EZDICT_BIN --demo 'fremdschämen' --color" \
