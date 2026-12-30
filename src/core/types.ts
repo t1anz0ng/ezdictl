@@ -36,6 +36,16 @@ export interface UpdateConfig {
 
 export type ReasoningEffort = '' | 'none' | 'minimal' | 'low' | 'medium' | 'high';
 
+export type TtsMode = 'system' | 'api';
+
+export interface TtsConfig {
+  mode: TtsMode;
+  model: string;
+  voice: string;
+  baseUrl: string;
+  apiKey: string;
+}
+
 export interface ImageAttachment {
   id: string;
   mediaType: string;
@@ -61,6 +71,7 @@ export interface EzdictConfig {
   rex: RexConfig;
   storage: StorageConfig;
   update: UpdateConfig;
+  tts: TtsConfig;
 }
 
 export interface DefinitionMeaning {

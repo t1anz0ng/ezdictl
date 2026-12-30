@@ -4,6 +4,7 @@ import { writeClipboard } from '../core/clipboard';
 import { detectQuery, pickTargetLang } from '../core/lang';
 import { translateWithLLM } from '../core/llm';
 import { VocabStore } from '../core/store';
+import { speakText, stopSpeech } from '../core/tts';
 import type { EzdictConfig, TranslationResult } from '../core/types';
 import { Header } from './Header';
 import { ResultCard } from './ResultCard';
@@ -165,7 +166,10 @@ export function LookupApp({
 
   useEffect(() => {
     void runLookup(initialQuery, { target: targetOverride });
-    return () => abortRef.current?.abort();
+    return () => {
+      abortRef.current?.abort();
+      stopSpeech();
+    };
   }, [initialQuery, targetOverride, runLookup]);
 
   useInput(
@@ -189,6 +193,13 @@ export function LookupApp({
       if (input === 'y' && result) {
         const ok = writeClipboard(result.translation);
         setStatus(ok ? 'Copied translation' : 'Clipboard copy failed');
+        return;
+      }
+      if (input === 'p' && result) {
+        const spoken = (result.normalized || result.query).trim();
+        void speakText(spoken, result.sourceLang, config)
+          .then((msg) => setStatus(msg))
+          .catch((err) => setStatus(err instanceof Error ? err.message : 'TTS failed'));
         return;
       }
       if (input === 'r') {
@@ -259,8 +270,8 @@ export function LookupApp({
           <Box marginTop={0} justifyContent="space-between" gap={1}>
             <Text color={theme.dim} wrap="truncate-end">
               {isNarrow
-                ? `[s] ${saved ? 'unsave' : 'save'} · [y] copy · [f] flip · [/] new · [q] quit`
-                : `[s] ${saved ? 'unsave' : 'save'} · [y] copy translation · [f] flip lang · [r] refresh · [/] new · [q] quit`}
+                ? `[p] speak · [s] ${saved ? 'unsave' : 'save'} · [y] copy · [/] new · [q] quit`
+                : `[p] speak · [s] ${saved ? 'unsave' : 'save'} · [y] copy translation · [f] flip · [r] refresh · [/] new · [q] quit`}
             </Text>
             {status ? (
               <Box flexShrink={0}>

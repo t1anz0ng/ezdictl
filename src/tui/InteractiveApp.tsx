@@ -5,6 +5,7 @@ import { loadRawConfig, saveConfig } from '../core/config';
 import { detectQuery, langShort, pickTargetLang } from '../core/lang';
 import { translateWithLLM } from '../core/llm';
 import { VocabStore } from '../core/store';
+import { speakText, stopSpeech } from '../core/tts';
 import type { EzdictConfig, ImageAttachment, TranslationResult, VocabEntry } from '../core/types';
 import { ConfigPanel } from './ConfigPanel';
 import { formatPastedBadge, truncateLine } from './format';
@@ -90,6 +91,7 @@ export function InteractiveApp({
         theme: next.theme,
         rex: next.rex,
         storage: next.storage,
+        tts: next.tts,
       };
       saveConfig(merged);
       if (!targetOverrideState) {
@@ -223,7 +225,10 @@ export function InteractiveApp({
     if (initialQuery.trim()) {
       void runLookup(initialQuery, { target: targetOverride });
     }
-    return () => abortRef.current?.abort();
+    return () => {
+      abortRef.current?.abort();
+      stopSpeech();
+    };
   }, [initialQuery, targetOverride, runLookup]);
 
   const stats = useMemo(() => store.stats(), [store, entries, saved, result]);
@@ -318,6 +323,13 @@ export function InteractiveApp({
         setStatus(writeClipboard(result.translation) ? 'Copied translation' : 'Copy failed');
         return;
       }
+      if (keyChar === 'p' && result) {
+        const spoken = (result.normalized || result.query).trim();
+        void speakText(spoken, result.sourceLang, cfg)
+          .then((msg) => setStatus(msg))
+          .catch((err) => setStatus(err instanceof Error ? err.message : 'TTS failed'));
+        return;
+      }
       if (keyChar === 'r' && (input.trim() || images.length > 0)) {
         void runLookup(input, { target: targetOverrideState, bypassCache: true, images });
         return;
@@ -384,8 +396,8 @@ export function InteractiveApp({
   const keybarText =
     tab === 'translate'
       ? isNarrow
-        ? '[Tab] views · [/] new · [m] model · [v] paste · [s] save · [y] copy · [q] quit'
-        : '[Tab] views · [/] search · [m] model · [v] paste clipboard · [s] save · [y] copy translation · [f] flip · [q] quit'
+        ? '[Tab] views · [/] new · [m] model · [p] speak · [s] save · [y] copy · [q] quit'
+        : '[Tab] views · [/] search · [m] model · [v] paste · [p] speak · [s] save · [y] copy · [f] flip · [q] quit'
       : tab === 'config'
         ? isNarrow
           ? '[↑/↓] field · [←/→] set · [Enter] edit · [m] model · [q] quit'

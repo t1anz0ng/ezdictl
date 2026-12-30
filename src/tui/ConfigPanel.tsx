@@ -9,6 +9,7 @@ import type {
   ReasoningEffort,
   RexSplitMode,
   ThemeName,
+  TtsMode,
 } from '../core/types';
 import { TextInput } from './TextInput';
 import type { ThemePalette } from './theme';
@@ -20,6 +21,8 @@ const REASONING_LEVELS: ReasoningEffort[] = ['', 'none', 'minimal', 'low', 'medi
 const LANGS = SUPPORTED_LANGUAGES.map((l) => l.code);
 const THEMES: ThemeName[] = ['catppuccin', 'tokyo', 'github', 'mono'];
 const REX_SPLITS: RexSplitMode[] = ['right', 'below', 'tab'];
+const TTS_MODES: TtsMode[] = ['system', 'api'];
+const TTS_VOICES = ['alloy', 'ash', 'coral', 'echo', 'nova', 'sage', 'shimmer'];
 
 type FieldId =
   | 'provider'
@@ -32,7 +35,9 @@ type FieldId =
   | 'autoDetect'
   | 'baseUrl'
   | 'rexSplit'
-  | 'saveHistory';
+  | 'saveHistory'
+  | 'ttsMode'
+  | 'ttsVoice';
 
 const FIELDS: Array<{ id: FieldId; label: string; hint: string; description: string }> = [
   {
@@ -101,6 +106,18 @@ const FIELDS: Array<{ id: FieldId; label: string; hint: string; description: str
     hint: 'Enter/←/→ toggle',
     description: 'Store lookup history and cache results in local SQLite for instant re-queries.',
   },
+  {
+    id: 'ttsMode',
+    label: 'tts.mode',
+    hint: '←/→ system/api',
+    description: 'Pronunciation engine ([p]): offline system TTS (default) or OpenAI-compatible /v1/audio/speech API.',
+  },
+  {
+    id: 'ttsVoice',
+    label: 'tts.voice',
+    hint: '←/→ voice',
+    description: 'Voice name used when tts.mode is "api" (override tts.model/baseUrl/apiKey in config.json).',
+  },
 ];
 
 function cycle<T>(list: readonly T[], current: T, delta: number): T {
@@ -127,9 +144,10 @@ export function ConfigPanel({
   onEditingChange,
 }: ConfigPanelProps) {
   const { columns, rows } = useTerminalSize();
+  const visibleFields = config.tts.mode === 'api' ? FIELDS : FIELDS.filter((f) => f.id !== 'ttsVoice');
   const isCompact = columns < 72 || rows < 30;
   const isNarrow = columns < 62;
-  const visibleRows = Math.max(4, Math.min(FIELDS.length, rows - (isCompact ? 9 : 11)));
+  const visibleRows = Math.max(4, Math.min(visibleFields.length, rows - (isCompact ? 9 : 11)));
   const [selectedIdx, setSelectedIdx] = useState(2); // start on model (most common)
   const [editingUrl, setEditingUrl] = useState(false);
   const [urlDraft, setUrlDraft] = useState(config.baseUrl);
@@ -218,6 +236,22 @@ export function ConfigPanel({
         );
         return;
       }
+      case 'ttsMode': {
+        const next = cycle(TTS_MODES, config.tts.mode, delta);
+        onChange(
+          { ...config, tts: { ...config.tts, mode: next } },
+          `tts.mode → ${next}`,
+        );
+        return;
+      }
+      case 'ttsVoice': {
+        const next = cycle(TTS_VOICES, config.tts.voice, delta);
+        onChange(
+          { ...config, tts: { ...config.tts, voice: next } },
+          `tts.voice → ${next}`,
+        );
+        return;
+      }
       default:
         return;
     }
@@ -230,14 +264,14 @@ export function ConfigPanel({
         return;
       }
       if (key.downArrow || input === 'j') {
-        setSelectedIdx((i) => Math.min(FIELDS.length - 1, i + 1));
+        setSelectedIdx((i) => Math.min(visibleFields.length - 1, i + 1));
         return;
       }
       if (key.upArrow || input === 'k') {
         setSelectedIdx((i) => Math.max(0, i - 1));
         return;
       }
-      const current = FIELDS[selectedIdx]!;
+      const current = visibleFields[Math.min(selectedIdx, visibleFields.length - 1)]!;
       if (key.leftArrow || input === 'h') {
         if (current.id !== 'model' && current.id !== 'baseUrl') {
           applyDelta(current.id, -1);
@@ -293,14 +327,19 @@ export function ConfigPanel({
         return config.rex.split;
       case 'saveHistory':
         return config.storage.saveHistory ? 'on' : 'off';
+      case 'ttsMode':
+        return config.tts.mode;
+      case 'ttsVoice':
+        return config.tts.voice;
     }
   };
 
+  const safeSelectedIdx = Math.min(selectedIdx, visibleFields.length - 1);
   const windowStart = Math.max(
     0,
-    Math.min(selectedIdx - Math.floor(visibleRows / 2), Math.max(0, FIELDS.length - visibleRows)),
+    Math.min(safeSelectedIdx - Math.floor(visibleRows / 2), Math.max(0, visibleFields.length - visibleRows)),
   );
-  const windowFields = FIELDS.slice(windowStart, windowStart + visibleRows);
+  const windowFields = visibleFields.slice(windowStart, windowStart + visibleRows);
 
   return (
     <Box
@@ -382,15 +421,15 @@ export function ConfigPanel({
         })}
       </Box>
 
-      {FIELDS.length > visibleRows ? (
+      {visibleFields.length > visibleRows ? (
         <Text color={theme.dim}>
-          {windowStart + 1}–{Math.min(windowStart + visibleRows, FIELDS.length)} of {FIELDS.length}
+          {windowStart + 1}–{Math.min(windowStart + visibleRows, visibleFields.length)} of {visibleFields.length}
         </Text>
       ) : null}
 
       <Box marginTop={isCompact ? 0 : 1} flexDirection="column">
         <Text color={theme.info} wrap="truncate-end">
-          {FIELDS[selectedIdx]?.description}
+          {visibleFields[safeSelectedIdx]?.description}
         </Text>
         <Text color={theme.dim} wrap="truncate-end">
           {editingUrl

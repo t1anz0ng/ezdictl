@@ -145,6 +145,13 @@ export function createDefaultConfig(provider: ProviderPreset = 'openai'): Ezdict
       checkOnStart: true,
       repo: DEFAULT_REPO,
     },
+    tts: {
+      mode: 'system',
+      model: 'gpt-4o-mini-tts',
+      voice: 'alloy',
+      baseUrl: '',
+      apiKey: '',
+    },
   };
 }
 
@@ -159,6 +166,7 @@ function mergeConfig(base: EzdictConfig, patch: Record<string, unknown>): Ezdict
     rex: { ...base.rex },
     storage: { ...base.storage },
     update: { ...base.update },
+    tts: { ...base.tts },
   };
 
   for (const [key, val] of Object.entries(patch)) {
@@ -171,6 +179,8 @@ function mergeConfig(base: EzdictConfig, patch: Record<string, unknown>): Ezdict
       out.storage = { ...out.storage, ...(val as Partial<EzdictConfig['storage']>) };
     } else if (key === 'update' && isPlainObject(val)) {
       out.update = { ...out.update, ...(val as Partial<EzdictConfig['update']>) };
+    } else if (key === 'tts' && isPlainObject(val)) {
+      out.tts = { ...out.tts, ...(val as Partial<EzdictConfig['tts']>) };
     } else if (key in out) {
       (out as unknown as Record<string, unknown>)[key] = val;
     }
