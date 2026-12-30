@@ -358,7 +358,7 @@ async function main(): Promise<number> {
         printHelp();
         return 0;
       }
-      process.stdout.write('\x1b[?1049h\x1b[2J\x1b[H');
+      process.stdout.write('\x1b[?1049h\x1b[?1000h\x1b[?1006h\x1b[2J\x1b[H');
       try {
         const instance = render(
           <InteractiveApp
@@ -371,7 +371,7 @@ async function main(): Promise<number> {
         );
         await instance.waitUntilExit();
       } finally {
-        process.stdout.write('\x1b[?1049l');
+        process.stdout.write('\x1b[?1000l\x1b[?1006l\x1b[?1049l');
       }
       return 0;
     }

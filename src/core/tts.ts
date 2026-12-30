@@ -37,6 +37,36 @@ export function normalizeSpeechEndpoint(baseUrl: string): string {
   return `${trimmed}/v1/audio/speech`;
 }
 
+export function inferAudioExt(contentType: string | null, bytes: Uint8Array): string {
+  const ct = (contentType ?? '').toLowerCase();
+  if (ct.includes('wav') || ct.includes('wave') || ct.includes('x-wav')) return '.wav';
+  if (ct.includes('ogg')) return '.ogg';
+  if (ct.includes('flac')) return '.flac';
+  if (ct.includes('mp4') || ct.includes('aac') || ct.includes('m4a')) return '.m4a';
+  if (
+    bytes.byteLength >= 12 &&
+    bytes[0] === 0x52 && // R
+    bytes[1] === 0x49 && // I
+    bytes[2] === 0x46 && // F
+    bytes[3] === 0x46 && // F
+    bytes[8] === 0x57 && // W
+    bytes[9] === 0x41 && // A
+    bytes[10] === 0x56 && // V
+    bytes[11] === 0x45 // E
+  ) {
+    return '.wav';
+  }
+  return '.mp3';
+}
+
+export function formatTtsInput(text: string, model: string): string {
+  const cleaned = text.trim().slice(0, 1000);
+  if (/gemini.*tts/i.test(model) && !/^(read|say)\s+aloud/i.test(cleaned)) {
+    return `Read aloud: ${cleaned}`;
+  }
+  return cleaned;
+}
+
 export function pickMacVoice(lang: string): string | null {
   const code = lang.toLowerCase();
   if (code.startsWith('zh-tw') || code.startsWith('zh-hk')) return 'Meijia';
@@ -135,7 +165,7 @@ async function speakWithApi(text: string, config: EzdictConfig): Promise<string>
       body: JSON.stringify({
         model,
         voice,
-        input: text.trim().slice(0, 1000),
+        input: formatTtsInput(text, model),
         response_format: 'mp3',
       }),
       signal: controller.signal,
@@ -153,7 +183,8 @@ async function speakWithApi(text: string, config: EzdictConfig): Promise<string>
       throw new Error('TTS API returned empty audio.');
     }
 
-    const tempPath = join(tmpdir(), `ezdict-tts-${process.pid}-${Date.now()}.mp3`);
+    const ext = inferAudioExt(response.headers.get('content-type'), bytes);
+    const tempPath = join(tmpdir(), `ezdict-tts-${process.pid}-${Date.now()}${ext}`);
     writeFileSync(tempPath, bytes);
     spawnDetached([...player, tempPath], tempPath);
     return `Speaking (${voice})`;

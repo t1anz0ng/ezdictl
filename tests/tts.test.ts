@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { normalizeSpeechEndpoint, pickMacVoice } from '../src/core/tts';
+import { formatTtsInput, inferAudioExt, normalizeSpeechEndpoint, pickMacVoice } from '../src/core/tts';
 
 describe('tts helpers', () => {
   test('normalizeSpeechEndpoint builds OpenAI-compatible speech endpoint', () => {
@@ -16,5 +16,22 @@ describe('tts helpers', () => {
     expect(pickMacVoice('ja')).toBe('Kyoko');
     expect(pickMacVoice('ko')).toBe('Yuna');
     expect(pickMacVoice('sv')).toBeNull();
+  });
+
+  test('inferAudioExt detects wav from content-type and RIFF header', () => {
+    expect(inferAudioExt('audio/wav', new Uint8Array())).toBe('.wav');
+    expect(inferAudioExt('audio/mpeg', new Uint8Array())).toBe('.mp3');
+    const riff = new TextEncoder().encode('RIFF\x00\x00\x00\x00WAVEfmt ');
+    expect(inferAudioExt(null, riff)).toBe('.wav');
+  });
+
+  test('formatTtsInput wraps Gemini TTS single words with read-aloud prompt', () => {
+    expect(formatTtsInput('lamaze', 'google/models/gemini-2.5-flash-preview-tts')).toBe(
+      'Read aloud: lamaze',
+    );
+    expect(formatTtsInput('Read aloud: lamaze', 'google/models/gemini-2.5-flash-preview-tts')).toBe(
+      'Read aloud: lamaze',
+    );
+    expect(formatTtsInput('lamaze', 'openai/gpt-4o-mini-tts')).toBe('lamaze');
   });
 });

@@ -15,6 +15,7 @@ import { ModelPicker } from './ModelPicker';
 import { ResultCard } from './ResultCard';
 import { TextInput } from './TextInput';
 import { getTheme } from './theme';
+import { useMouseClick } from './useMouseClick';
 import { useTerminalSize } from './useTerminalSize';
 
 type Tab = 'translate' | 'saved' | 'history' | 'config';
@@ -393,21 +394,193 @@ export function InteractiveApp({
   const tabGap = isNarrow ? 1 : 2;
   const maxTranslationWidth = Math.max(12, Math.min(36, Math.floor(columns * 0.42)));
 
-  const keybarText =
-    tab === 'translate'
-      ? isNarrow
-        ? '[Tab] views · [/] new · [m] model · [p] speak · [s] save · [y] copy · [q] quit'
-        : '[Tab] views · [/] search · [m] model · [v] paste · [p] speak · [s] save · [y] copy · [f] flip · [q] quit'
-      : tab === 'config'
-        ? isNarrow
-          ? '[↑/↓] field · [←/→] set · [Enter] edit · [m] model · [q] quit'
-          : '[↑/↓] field · [←/→] change · [Enter] select/edit · [m] model · [Tab] views · [q] quit'
-        : isNarrow
-          ? '[j/k] move · [Enter] open · [s] save · [d] del · [q] quit'
-          : '[j/k] move · [Enter] open · [s] save · [d] delete · [y] copy translation · [m] model · [q] quit';
+  const triggerPaste = useCallback(() => {
+    try {
+      const clip = readClipboard();
+      if (clip) {
+        setInput(clip);
+        setImages([]);
+        void runLookup(clip, { target: targetOverrideState });
+        return;
+      }
+      const imgId = `image${images.length + 1}`;
+      const img = readClipboardImage(imgId);
+      if (img) {
+        const nextImages = [...images, img];
+        setImages(nextImages);
+        setInputFocused(true);
+        setStatus(`Attached [${img.id}] · press Enter`);
+      } else {
+        setStatus('Clipboard is empty');
+      }
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Clipboard read failed');
+    }
+  }, [images, runLookup, targetOverrideState]);
+
+  const triggerSpeak = useCallback(() => {
+    if (!result) return;
+    const spoken = (result.normalized || result.query).trim();
+    void speakText(spoken, result.sourceLang, cfg)
+      .then((msg) => setStatus(msg))
+      .catch((err) => setStatus(err instanceof Error ? err.message : 'TTS failed'));
+  }, [cfg, result]);
+
+  const triggerSave = useCallback(() => {
+    if (!result) return;
+    const nextSaved = !saved;
+    if (!store.find(result.query)) {
+      store.record(result, { saved: nextSaved, maxHistory: cfg.storage.maxHistory });
+    } else {
+      store.setSaved(result.query, nextSaved);
+    }
+    setSaved(nextSaved);
+    setStatus(nextSaved ? 'Saved ★' : 'Removed from Saved');
+  }, [cfg.storage.maxHistory, result, saved, store]);
+
+  const triggerCopy = useCallback(() => {
+    if (!result) return;
+    setStatus(writeClipboard(result.translation) ? 'Copied translation' : 'Copy failed');
+  }, [result]);
+
+  const triggerFlip = useCallback(() => {
+    if (!input.trim() && images.length === 0) return;
+    const flipped = pickTargetLang(activeTarget, cfg.nativeLang, cfg.secondaryLang);
+    setTargetOverrideState(flipped);
+    void runLookup(input, { target: flipped, images });
+  }, [activeTarget, cfg.nativeLang, cfg.secondaryLang, images, input, runLookup]);
+
+  const cycleTab = useCallback(() => {
+    const idx = TABS.findIndex((t) => t.id === tab);
+    const next = TABS[(idx + 1) % TABS.length]!.id;
+    setTab(next);
+    setInputFocused(next === 'translate' && !result);
+  }, [result, tab]);
+
+  const tabItems = useMemo(
+    () =>
+      TABS.map((t) => {
+        const active = t.id === tab;
+        const suffix =
+          t.id === 'saved' ? `(${stats.saved})` : t.id === 'history' ? `(${stats.total})` : '';
+        const text = `${active ? (isNarrow ? '●' : '● ') : isNarrow ? ' ' : '  '}${t.key}:${t.label}${suffix ? (isNarrow ? suffix : ` ${suffix}`) : ''}`;
+        return { ...t, active, text };
+      }),
+    [isNarrow, stats.saved, stats.total, tab],
+  );
+
+  const keybarItems = useMemo<Array<{ label: string; onClick: () => void }>>(() => {
+    if (tab === 'translate') {
+      const items: Array<{ label: string; onClick: () => void }> = [
+        { label: '[Tab] views', onClick: cycleTab },
+        {
+          label: isNarrow ? '[/] new' : '[/] search',
+          onClick: () => {
+            setInput('');
+            setImages([]);
+            setInputFocused(true);
+          },
+        },
+        { label: '[m] model', onClick: () => setPickingModel('model') },
+      ];
+      if (!isNarrow) items.push({ label: '[v] paste', onClick: triggerPaste });
+      items.push({ label: '[p] speak', onClick: triggerSpeak });
+      items.push({ label: '[s] save', onClick: triggerSave });
+      items.push({ label: '[y] copy', onClick: triggerCopy });
+      if (!isNarrow) items.push({ label: '[f] flip', onClick: triggerFlip });
+      items.push({ label: '[q] quit', onClick: exit });
+      return items;
+    }
+    if (tab === 'config') {
+      return [
+        { label: '[Tab] views', onClick: cycleTab },
+        { label: '[m] model', onClick: () => setPickingModel('model') },
+        { label: '[q] quit', onClick: exit },
+      ];
+    }
+    return [
+      { label: '[Tab] views', onClick: cycleTab },
+      { label: '[m] model', onClick: () => setPickingModel('model') },
+      {
+        label: '[s] save',
+        onClick: () => {
+          const current = entries[selectedIdx];
+          if (!current) return;
+          store.setSaved(current.id, !current.saved);
+          refreshList(tab);
+          setStatus(!current.saved ? 'Saved ★' : 'Unsaved');
+        },
+      },
+      {
+        label: '[d] del',
+        onClick: () => {
+          const current = entries[selectedIdx];
+          if (!current) return;
+          store.remove(current.id);
+          refreshList(tab);
+          setStatus(`Deleted "${current.query}"`);
+        },
+      },
+      { label: '[q] quit', onClick: exit },
+    ];
+  }, [
+    cycleTab,
+    entries,
+    exit,
+    isNarrow,
+    refreshList,
+    selectedIdx,
+    store,
+    tab,
+    triggerCopy,
+    triggerFlip,
+    triggerPaste,
+    triggerSave,
+    triggerSpeak,
+  ]);
+
+  useMouseClick(
+    useCallback(
+      ({ col, row }) => {
+        if (pickingModel || pickingLang || editingConfig) return;
+        // Clickable tab row (row 2 in compact mode, row 3 when gap=1)
+        const tabRow = isCompact ? 2 : 3;
+        if (row === tabRow) {
+          let x = 1;
+          for (const item of tabItems) {
+            const width = item.text.length;
+            if (col >= x && col < x + width) {
+              setTab(item.id);
+              setInputFocused(item.id === 'translate' && !result);
+              return;
+            }
+            x += width + tabGap;
+          }
+          return;
+        }
+        // Clickable bottom keybar pinned to last row
+        if (row === rows) {
+          const sep = ' · ';
+          let x = 1;
+          for (let i = 0; i < keybarItems.length; i++) {
+            const item = keybarItems[i]!;
+            const width = item.label.length;
+            if (col >= x && col < x + width) {
+              item.onClick();
+              return;
+            }
+            x += width + sep.length;
+          }
+        }
+      },
+      [editingConfig, isCompact, keybarItems, pickingLang, pickingModel, result, rows, tabGap, tabItems],
+    ),
+    { isActive: !pickingModel && !pickingLang && !editingConfig },
+  );
 
   return (
-    <Box flexDirection="column" gap={isCompact ? 0 : 1} width="100%">
+    <Box flexDirection="column" justifyContent="space-between" minHeight={rows} width="100%">
+      <Box flexDirection="column" gap={isCompact ? 0 : 1} width="100%">
       <Header
         theme={theme}
         sourceLang={tab === 'translate' ? sourceLang : undefined}
@@ -453,19 +626,12 @@ export function InteractiveApp({
         <>
 
       {/* Tabs */}
-      <Box gap={tabGap} marginTop={isCompact ? 0 : 0}>
-        {TABS.map((t) => {
-          const active = t.id === tab;
-          const suffix =
-            t.id === 'saved' ? `(${stats.saved})` : t.id === 'history' ? `(${stats.total})` : '';
-          return (
-            <Text key={t.id} color={active ? theme.accent : theme.dim} bold={active} wrap="truncate-end">
-              {active ? (isNarrow ? '●' : '● ') : isNarrow ? ' ' : '  '}
-              {t.key}:{t.label}
-              {suffix ? (isNarrow ? suffix : ` ${suffix}`) : ''}
-            </Text>
-          );
-        })}
+      <Box gap={tabGap} marginTop={0}>
+        {tabItems.map((t) => (
+          <Text key={t.id} color={t.active ? theme.accent : theme.dim} bold={t.active} wrap="truncate-end">
+            {t.text}
+          </Text>
+        ))}
       </Box>
 
       {/* Content */}
@@ -623,21 +789,32 @@ export function InteractiveApp({
         />
       ) : null}
 
-      {/* Keybar */}
-      <Box justifyContent="space-between" gap={1}>
-        <Text color={theme.dim} wrap="truncate-end">
-          {keybarText}
-        </Text>
-        {status ? (
-          <Box flexShrink={0}>
-            <Text color={theme.success} wrap="truncate-end">
-              {status}
+      </>
+      )}
+      </Box>
+
+      {/* Bottom clickable keybar (pinned to last row) */}
+      {!pickingModel && !pickingLang ? (
+        <Box justifyContent="space-between" gap={1} width="100%">
+          <Box flexShrink={1}>
+            <Text color={theme.dim} wrap="truncate-end">
+              {keybarItems.map((item, idx) => (
+                <Text key={item.label} color={theme.dim}>
+                  {idx > 0 ? ' · ' : ''}
+                  {item.label}
+                </Text>
+              ))}
             </Text>
           </Box>
-        ) : null}
-      </Box>
-        </>
-      )}
+          {status ? (
+            <Box flexShrink={0}>
+              <Text color={theme.success} wrap="truncate-end">
+                {status}
+              </Text>
+            </Box>
+          ) : null}
+        </Box>
+      ) : null}
     </Box>
   );
 }
