@@ -77,6 +77,7 @@ export interface TranslationResult {
   register?: string;
   phonetic?: string;
   translation: string;
+  definitionEn?: string;
   meanings: DefinitionMeaning[];
   nuance?: string;
   origin?: string;

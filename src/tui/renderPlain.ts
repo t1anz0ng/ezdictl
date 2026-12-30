@@ -80,6 +80,11 @@ export function renderResultPlain(
   lines.push(
     `${paint('▎', theme.accent, color, BOLD)} ${paint(result.translation, theme.success, color, BOLD)}`,
   );
+  if (result.definitionEn) {
+    lines.push(
+      `  ${paint('EN', theme.info, color, BOLD)} ${paint(result.definitionEn, theme.muted, color)}`,
+    );
+  }
 
   if (result.meanings.length > 0) {
     lines.push('');

@@ -10,6 +10,7 @@ export const DEMO_RESULTS: Record<string, TranslationResult> = {
     register: 'internet',
     phonetic: '/noʊ kæp/',
     translation: '说真的，不吹牛，没开玩笑',
+    definitionEn: 'For real; not lying or exaggerating — used to emphasize that what you are saying is genuinely true.',
     meanings: [
       {
         partOfSpeech: 'slang',
@@ -49,6 +50,7 @@ export const DEMO_RESULTS: Record<string, TranslationResult> = {
     register: 'literary',
     phonetic: '/ˌser.ənˈdɪp.ɪ.ti/',
     translation: '意外发现珍奇事物的机缘；不期而遇的幸运',
+    definitionEn: 'The occurrence of finding valuable or agreeable things by chance when you were not looking for them.',
     meanings: [
       {
         partOfSpeech: 'n.',

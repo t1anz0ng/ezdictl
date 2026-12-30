@@ -60,6 +60,7 @@ export function ResultCard({
           register: partialResult.register,
           phonetic: partialResult.phonetic,
           translation: partialResult.translation || streamPreview || '…',
+          definitionEn: partialResult.definitionEn,
           meanings: partialResult.meanings ?? [],
           nuance: partialResult.nuance,
           origin: partialResult.origin,
@@ -147,6 +148,14 @@ export function ResultCard({
             {isStreaming ? ' ▎' : ''}
           </Text>
         </Box>
+        {shown.definitionEn ? (
+          <Box marginTop={0}>
+            <Text color={theme.info} bold>
+              EN{' '}
+            </Text>
+            <Text color={theme.muted}>{shown.definitionEn}</Text>
+          </Box>
+        ) : null}
       </Box>
 
       {/* Definitions */}

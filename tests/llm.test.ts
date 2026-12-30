@@ -23,10 +23,11 @@ describe('llm parser and streaming client', () => {
     expect(extractPartialTranslation('{"translation":"说真')).toBe('说真');
 
     const partial = parsePartialTranslation(
-      '{"translation":"说真的","phonetic":"/noʊ kæp/","kind":"slang","meanings":[{"partOfSpeech":"slang","gloss":"认真地说"}],"examples":[{"source":"No cap","target":"说真的"',
+      '{"translation":"说真的","phonetic":"/noʊ kæp/","kind":"slang","definitionEn":"For real; not lying.","meanings":[{"partOfSpeech":"slang","gloss":"认真地说"}],"examples":[{"source":"No cap","target":"说真的"',
       { query: 'no cap', sourceLang: 'en', targetLang: 'zh-CN', kind: 'phrase' },
     );
     expect(partial.translation).toBe('说真的');
+    expect(partial.definitionEn).toBe('For real; not lying.');
     expect(partial.phonetic).toBe('/noʊ kæp/');
     expect(partial.kind).toBe('slang');
     expect(partial.meanings).toEqual([{ partOfSpeech: 'slang', gloss: '认真地说' }]);

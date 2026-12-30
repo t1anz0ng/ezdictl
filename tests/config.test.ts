@@ -95,6 +95,7 @@ describe('config and prompts', () => {
     const sys = buildSystemPrompt(cfg.prompts, 'slang');
     expect(sys).toContain('CUSTOM_SLANG_RULE');
     expect(sys).toContain('"translation"');
+    expect(sys).toContain('"definitionEn"');
 
     const user = buildUserPrompt({
       query: 'no cap',

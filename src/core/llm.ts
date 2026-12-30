@@ -118,6 +118,7 @@ export function parsePartialTranslation(
   meta: Pick<TranslateRequest, 'query' | 'sourceLang' | 'targetLang' | 'kind'>,
 ): Partial<TranslationResult> {
   const translation = extractJsonStringField(raw, 'translation');
+  const definitionEn = extractJsonStringField(raw, 'definitionEn');
   const phonetic = extractJsonStringField(raw, 'phonetic');
   const register = extractJsonStringField(raw, 'register');
   const rawKind = extractJsonStringField(raw, 'kind');
@@ -136,6 +137,7 @@ export function parsePartialTranslation(
     register: register || undefined,
     phonetic: phonetic || undefined,
     translation: translation || undefined,
+    definitionEn: definitionEn || undefined,
     meanings: asMeanings(rawMeanings),
     nuance: nuance || undefined,
     origin: origin || undefined,
@@ -230,6 +232,10 @@ export function parseTranslationOutput(
       register: typeof parsed.register === 'string' && parsed.register.trim() ? parsed.register.trim() : undefined,
       phonetic: typeof parsed.phonetic === 'string' && parsed.phonetic.trim() ? parsed.phonetic.trim() : undefined,
       translation: translation || rawText.trim(),
+      definitionEn:
+        typeof parsed.definitionEn === 'string' && parsed.definitionEn.trim()
+          ? parsed.definitionEn.trim()
+          : undefined,
       meanings: asMeanings(parsed.meanings),
       nuance: typeof parsed.nuance === 'string' && parsed.nuance.trim() ? parsed.nuance.trim() : undefined,
       origin: typeof parsed.origin === 'string' && parsed.origin.trim() ? parsed.origin.trim() : undefined,
