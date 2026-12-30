@@ -33,18 +33,73 @@ type FieldId =
   | 'rexSplit'
   | 'saveHistory';
 
-const FIELDS: Array<{ id: FieldId; label: string; hint: string }> = [
-  { id: 'provider', label: 'provider', hint: '←/→ preset' },
-  { id: 'protocol', label: 'protocol', hint: '←/→ openai/anthropic' },
-  { id: 'model', label: 'model', hint: 'Enter search picker' },
-  { id: 'reasoningEffort', label: 'reasoning', hint: '←/→ effort' },
-  { id: 'nativeLang', label: 'nativeLang', hint: 'Enter search · ←/→ cycle' },
-  { id: 'secondaryLang', label: 'secondaryLang', hint: 'Enter search · ←/→ cycle' },
-  { id: 'theme', label: 'theme', hint: '←/→ live preview' },
-  { id: 'autoDetect', label: 'autoDetect', hint: 'Enter/←/→ toggle' },
-  { id: 'baseUrl', label: 'baseUrl', hint: 'Enter edit' },
-  { id: 'rexSplit', label: 'rex.split', hint: '←/→ placement' },
-  { id: 'saveHistory', label: 'saveHistory', hint: 'Enter/←/→ toggle' },
+const FIELDS: Array<{ id: FieldId; label: string; hint: string; description: string }> = [
+  {
+    id: 'provider',
+    label: 'provider',
+    hint: '←/→ preset',
+    description: 'LLM backend preset (updates default baseUrl, protocol, and env var).',
+  },
+  {
+    id: 'protocol',
+    label: 'protocol',
+    hint: '←/→ openai/anthropic',
+    description: 'API wire format: OpenAI (/v1/chat/completions) or Anthropic (/v1/messages).',
+  },
+  {
+    id: 'model',
+    label: 'model',
+    hint: 'Enter search picker',
+    description: 'Active model ID used for lookups. Press Enter to search live/preset models.',
+  },
+  {
+    id: 'reasoningEffort',
+    label: 'reasoning',
+    hint: '←/→ effort',
+    description: 'Thinking depth for GPT-5/6/o-series models. Use "none" for fastest lookups.',
+  },
+  {
+    id: 'nativeLang',
+    label: 'nativeLang',
+    hint: 'Enter search · ←/→ cycle',
+    description: 'Your primary language — foreign inputs translate into this language.',
+  },
+  {
+    id: 'secondaryLang',
+    label: 'secondaryLang',
+    hint: 'Enter search · ←/→ cycle',
+    description: 'Your second language — native inputs auto-flip to this language.',
+  },
+  {
+    id: 'theme',
+    label: 'theme',
+    hint: '←/→ live preview',
+    description: 'Terminal color palette; updates live across all tabs.',
+  },
+  {
+    id: 'autoDetect',
+    label: 'autoDetect',
+    hint: 'Enter/←/→ toggle',
+    description: 'Auto-detect input language and flip nativeLang ⇄ secondaryLang (off: fixed secondary → native).',
+  },
+  {
+    id: 'baseUrl',
+    label: 'baseUrl',
+    hint: 'Enter edit',
+    description: 'Endpoint base URL for your provider or local gateway (e.g. Magpie, Ollama).',
+  },
+  {
+    id: 'rexSplit',
+    label: 'rex.split',
+    hint: '←/→ placement',
+    description: 'Where "ezdict --rex" opens the clipboard translation panel inside Rex.',
+  },
+  {
+    id: 'saveHistory',
+    label: 'saveHistory',
+    hint: 'Enter/←/→ toggle',
+    description: 'Store lookup history and cache results in local SQLite for instant re-queries.',
+  },
 ];
 
 function cycle<T>(list: readonly T[], current: T, delta: number): T {
@@ -304,7 +359,10 @@ export function ConfigPanel({
         })}
       </Box>
 
-      <Box marginTop={1}>
+      <Box marginTop={1} flexDirection="column">
+        <Text color={theme.info}>
+          {FIELDS[selectedIdx]?.description}
+        </Text>
         <Text color={theme.dim}>
           {editingUrl
             ? '[Enter] save baseUrl · [Esc] cancel'

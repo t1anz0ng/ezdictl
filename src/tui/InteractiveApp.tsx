@@ -124,7 +124,8 @@ export function InteractiveApp({
       const detection = detectQuery(cleaned, {
         nativeLang: cfg.nativeLang,
         secondaryLang: cfg.secondaryLang,
-        targetOverride: opts.target,
+        sourceOverride: cfg.autoDetect ? undefined : cfg.secondaryLang,
+        targetOverride: opts.target ?? (cfg.autoDetect ? undefined : cfg.nativeLang),
       });
 
       setSourceLang(detection.code);

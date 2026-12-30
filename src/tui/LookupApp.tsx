@@ -67,8 +67,8 @@ export function LookupApp({
       const detection = detectQuery(cleaned, {
         nativeLang: config.nativeLang,
         secondaryLang: config.secondaryLang,
-        sourceOverride,
-        targetOverride: opts.target,
+        sourceOverride: sourceOverride ?? (config.autoDetect ? undefined : config.secondaryLang),
+        targetOverride: opts.target ?? (config.autoDetect ? undefined : config.nativeLang),
       });
 
       setQuery(cleaned);

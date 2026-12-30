@@ -370,8 +370,8 @@ async function main(): Promise<number> {
       const detection = detectQuery(query, {
         nativeLang: config.nativeLang,
         secondaryLang: config.secondaryLang,
-        sourceOverride: parsed.fromLang,
-        targetOverride: parsed.toLang,
+        sourceOverride: parsed.fromLang ?? (config.autoDetect ? undefined : config.secondaryLang),
+        targetOverride: parsed.toLang ?? (config.autoDetect ? undefined : config.nativeLang),
       });
 
       const cachedHit = !parsed.noCache ? store.getCached(query, detection.targetLang) : null;
