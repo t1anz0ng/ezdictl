@@ -92,7 +92,7 @@ Lookup flags:
   --plain               Print compact ANSI card and exit (no Ink live UI)
   --json                Print structured JSON output
   --color / --no-color  Force ANSI colors on or off
-  --demo [key]          Print realistic demo output (no cap | serendipity | 破防 | vocab)
+  --demo [key]          Print demo output (no cap | fremdschämen | no mames | serendipity | 破防 | vocab)
 
 Commands:
   save [id|query] [--tag t] [--note n]   Save word (defaults to last lookup)

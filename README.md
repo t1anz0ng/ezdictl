@@ -14,9 +14,11 @@ A fast, modern terminal dictionary & slang translator inspired by [Easydict](htt
 - **Clipboard & Rex terminal panel shortcut** — read your clipboard with `-c` or pop open a split panel directly inside [Rex](https://superlogical.com) with `--rex`.
 - **Single-binary releases & self-update** — cross-compiled with `bun build --compile` and verified with SHA256 checksums via `ezdict update`.
 
-| Chinese slang → English | Saved vocabulary book |
+| German → English (`fremdschämen`) | Spanish → English (`no mames`) |
 | :---: | :---: |
-| ![Chinese to English preview](assets/preview-zh.png) | ![Saved vocabulary preview](assets/preview-vocab.png) |
+| ![German to English preview](assets/preview-de.png) | ![Spanish to English preview](assets/preview-es.png) |
+
+![Saved vocabulary preview](assets/preview-vocab.png)
 
 ## Quick Start
 

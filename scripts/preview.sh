@@ -35,6 +35,8 @@ FREEZE_ARGS=(
   --line-height 1.35
 )
 
+rm -f assets/preview-zh.png
+
 "$FREEZE_BIN" \
   --execute "$EZDICT_BIN --demo 'no cap' --color" \
   --output assets/preview.png \
@@ -42,15 +44,21 @@ FREEZE_ARGS=(
   "${FREEZE_ARGS[@]}"
 
 "$FREEZE_BIN" \
-  --execute "$EZDICT_BIN --demo '破防' --color" \
-  --output assets/preview-zh.png \
+  --execute "$EZDICT_BIN --demo 'fremdschämen' --color" \
+  --output assets/preview-de.png \
+  --width 960 \
+  "${FREEZE_ARGS[@]}"
+
+"$FREEZE_BIN" \
+  --execute "$EZDICT_BIN --demo 'no mames' --color" \
+  --output assets/preview-es.png \
   --width 960 \
   "${FREEZE_ARGS[@]}"
 
 "$FREEZE_BIN" \
   --execute "$EZDICT_BIN --demo vocab --color" \
   --output assets/preview-vocab.png \
-  --width 840 \
+  --width 900 \
   "${FREEZE_ARGS[@]}"
 
 echo "Generated previews in assets/."
