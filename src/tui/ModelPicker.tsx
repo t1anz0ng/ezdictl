@@ -13,6 +13,7 @@ interface ModelPickerProps {
   title?: string;
   currentModel?: string;
   initialSearch?: string;
+  modelKind?: 'speech';
   onSelect: (model: string) => void;
   onCancel: () => void;
 }
@@ -22,6 +23,7 @@ export function ModelPicker({
   title = '◆ Switch model',
   currentModel,
   initialSearch = '',
+  modelKind,
   onSelect,
   onCancel,
 }: ModelPickerProps) {
@@ -40,7 +42,7 @@ export function ModelPicker({
 
   useEffect(() => {
     let active = true;
-    void fetchAvailableModels(config).then((res) => {
+    void fetchAvailableModels(config, 3000, modelKind).then((res) => {
       if (!active) return;
       setModels(res.models);
       setMeta(res.meta ?? {});
@@ -50,7 +52,7 @@ export function ModelPicker({
     return () => {
       active = false;
     };
-  }, [config]);
+  }, [config, modelKind]);
 
   const items = useMemo(() => {
     const filtered = filterModels(models, search);

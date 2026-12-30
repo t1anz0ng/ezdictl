@@ -67,12 +67,23 @@ export const CURATED_MODELS: Record<ProviderPreset, string[]> = {
   ],
 };
 
-function modelsEndpoint(config: EzdictConfig): string {
+const CURATED_TTS_MODELS = [
+  'openai/gpt-4o-mini-tts',
+  'gpt-4o-mini-tts',
+  'tts-1',
+  'tts-1-hd',
+];
+
+function modelsEndpoint(config: EzdictConfig, kind?: 'speech'): string {
   const base = config.baseUrl.trim().replace(/\/+$/, '');
-  if (base.endsWith('/chat/completions')) return base.replace(/\/chat\/completions$/, '/models');
-  if (base.endsWith('/messages')) return base.replace(/\/messages$/, '/models');
-  if (base.endsWith('/v1')) return `${base}/models`;
-  return `${base}/v1/models`;
+  const path = base.endsWith('/chat/completions')
+    ? base.replace(/\/chat\/completions$/, '/models')
+    : base.endsWith('/messages')
+      ? base.replace(/\/messages$/, '/models')
+      : base.endsWith('/v1')
+        ? `${base}/models`
+        : `${base}/v1/models`;
+  return kind === 'speech' ? `${path}?kind=speech` : path;
 }
 
 export function mergeUniqueModels(current: string, primary: string[], fallback: string[] = []): string[] {
@@ -112,10 +123,14 @@ export function filterModels(models: string[], query: string): string[] {
 export async function fetchAvailableModels(
   config: EzdictConfig,
   timeoutMs = 3000,
+  kind?: 'speech',
 ): Promise<ModelCatalogResult> {
-  const fallback = mergeUniqueModels(config.model, CURATED_MODELS[config.provider] ?? CURATED_MODELS.custom);
+  const fallback =
+    kind === 'speech'
+      ? mergeUniqueModels(config.tts.model, CURATED_TTS_MODELS)
+      : mergeUniqueModels(config.model, CURATED_MODELS[config.provider] ?? CURATED_MODELS.custom);
   const apiKey = resolveApiKey(config);
-  const endpoint = modelsEndpoint(config);
+  const endpoint = modelsEndpoint(config, kind);
 
   if (!apiKey && config.provider !== 'magpie' && config.provider !== 'ollama') {
     return {

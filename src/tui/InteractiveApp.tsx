@@ -424,6 +424,7 @@ export function InteractiveApp({
           config={cfg}
           title={pickingModel === 'ttsModel' ? '◆ Switch TTS model' : '◆ Switch model'}
           currentModel={pickingModel === 'ttsModel' ? cfg.tts.model : cfg.model}
+          modelKind={pickingModel === 'ttsModel' ? 'speech' : undefined}
           onSelect={(nextModel) => {
             if (pickingModel === 'ttsModel') {
               applyConfig(
