@@ -167,7 +167,11 @@ export function InteractiveApp({
             if (now - lastFlush < 65) return;
             lastFlush = now;
             if (preview) setStreamPreview(preview);
-            if (partial) setPartialResult(partial);
+            if (partial) {
+              setPartialResult(partial);
+              if (partial.sourceLang) setSourceLang(partial.sourceLang);
+              if (partial.targetLang) setActiveTarget(partial.targetLang);
+            }
           },
         });
         if (controller.signal.aborted) return;
@@ -181,6 +185,8 @@ export function InteractiveApp({
         }
         setResult(res);
         setPartialResult(null);
+        setSourceLang(res.sourceLang);
+        setActiveTarget(res.targetLang);
         setSaved(entrySaved);
         setLookupCount(count);
         setLoading(false);

@@ -1,5 +1,5 @@
 import { resolveApiKey } from './config';
-import { langLabel } from './lang';
+import { langLabel, normalizeLangCode } from './lang';
 import { buildSystemPrompt, buildUserPrompt } from './prompts';
 import type {
   DefinitionMeaning,
@@ -118,6 +118,8 @@ export function parsePartialTranslation(
   meta: Pick<TranslateRequest, 'query' | 'sourceLang' | 'targetLang' | 'kind'>,
 ): Partial<TranslationResult> {
   const translation = extractJsonStringField(raw, 'translation');
+  const rawSourceLang = extractJsonStringField(raw, 'sourceLang');
+  const rawTargetLang = extractJsonStringField(raw, 'targetLang');
   const definitionEn = extractJsonStringField(raw, 'definitionEn');
   const phonetic = extractJsonStringField(raw, 'phonetic');
   const register = extractJsonStringField(raw, 'register');
@@ -131,8 +133,8 @@ export function parsePartialTranslation(
 
   return {
     query: meta.query,
-    sourceLang: meta.sourceLang,
-    targetLang: meta.targetLang,
+    sourceLang: rawSourceLang ? normalizeLangCode(rawSourceLang) : meta.sourceLang,
+    targetLang: rawTargetLang ? normalizeLangCode(rawTargetLang) : meta.targetLang,
     kind: normalizeKind(rawKind, meta.kind),
     register: register || undefined,
     phonetic: phonetic || undefined,
@@ -225,11 +227,19 @@ export function parseTranslationOutput(
   try {
     const parsed = JSON.parse(cleaned) as Record<string, unknown>;
     const translation = typeof parsed.translation === 'string' ? parsed.translation.trim() : '';
+    const resolvedSource =
+      typeof parsed.sourceLang === 'string' && parsed.sourceLang.trim()
+        ? normalizeLangCode(parsed.sourceLang)
+        : meta.sourceLang;
+    const resolvedTarget =
+      typeof parsed.targetLang === 'string' && parsed.targetLang.trim()
+        ? normalizeLangCode(parsed.targetLang)
+        : meta.targetLang;
     return {
       query: meta.query,
       normalized: typeof parsed.normalized === 'string' && parsed.normalized.trim() ? parsed.normalized.trim() : undefined,
-      sourceLang: meta.sourceLang,
-      targetLang: meta.targetLang,
+      sourceLang: resolvedSource,
+      targetLang: resolvedTarget,
       kind: normalizeKind(parsed.kind, meta.kind),
       register: typeof parsed.register === 'string' && parsed.register.trim() ? parsed.register.trim() : undefined,
       phonetic: typeof parsed.phonetic === 'string' && parsed.phonetic.trim() ? parsed.phonetic.trim() : undefined,
@@ -257,8 +267,8 @@ export function parseTranslationOutput(
     if (salvaged.translation) {
       return {
         query: meta.query,
-        sourceLang: meta.sourceLang,
-        targetLang: meta.targetLang,
+        sourceLang: salvaged.sourceLang ?? meta.sourceLang,
+        targetLang: salvaged.targetLang ?? meta.targetLang,
         kind: normalizeKind(salvaged.kind, meta.kind),
         register: salvaged.register,
         phonetic: salvaged.phonetic,

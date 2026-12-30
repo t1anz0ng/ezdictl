@@ -119,6 +119,30 @@ const EN_SLANG_TERMS = new Set([
   'let him cook',
 ]);
 
+// Common Chinese pinyin internet abbreviations (Latin letters, actually zh-CN)
+const ZH_PINYIN_SLANG = new Set([
+  'tmd',
+  'cnm',
+  'xswl',
+  'yyds',
+  'awsl',
+  'nsdd',
+  'nbl',
+  'sjb',
+  'bhys',
+  'dbq',
+  'zqsg',
+  'yygq',
+  'u1s1',
+  'xfxy',
+  'srds',
+  'bzd',
+  'gkd',
+  'kdl',
+  'ssmy',
+  'pyq',
+]);
+
 // Common Chinese internet slang cues
 const ZH_SLANG_TERMS = new Set([
   '破防',
@@ -269,6 +293,10 @@ export function detectLanguageCode(text: string): { code: string; confidence: nu
     }
   }
 
+  if (ZH_PINYIN_SLANG.has(trimmed.toLowerCase())) {
+    return { code: 'zh-CN', confidence: 0.92 };
+  }
+
   // Lightweight diacritic checks for common European languages + Vietnamese
   if (/[ăâđêôơưắằẳẵặấầẩẫậếềểễệốồổỗộớờởỡợứừửữự]/i.test(trimmed)) {
     return { code: 'vi', confidence: 0.9 };
@@ -284,7 +312,7 @@ export function detectTextKind(text: string, sourceLang: string): TextKind {
   const trimmed = text.trim();
   const lower = trimmed.toLowerCase();
 
-  if (EN_SLANG_TERMS.has(lower) || ZH_SLANG_TERMS.has(trimmed)) {
+  if (EN_SLANG_TERMS.has(lower) || ZH_SLANG_TERMS.has(trimmed) || ZH_PINYIN_SLANG.has(lower)) {
     return 'slang';
   }
 

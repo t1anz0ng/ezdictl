@@ -104,6 +104,6 @@ describe('config and prompts', () => {
       kind: 'slang',
     });
     expect(user).toContain('Query: no cap');
-    expect(user).toContain('Initial guess: slang');
+    expect(user).toContain('Initial kind guess: slang');
   });
 });

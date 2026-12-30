@@ -20,6 +20,10 @@ describe('lang detection', () => {
 
   test('detects mixed slang sentences as Chinese when han dominates', () => {
     expect(detectLanguageCode('这个 CLI yyds').code).toBe('zh-CN');
+    expect(detectLanguageCode('tmd').code).toBe('zh-CN');
+    expect(detectLanguageCode('cnm').code).toBe('zh-CN');
+    expect(detectLanguageCode('xswl').code).toBe('zh-CN');
+    expect(detectTextKind('tmd', 'zh-CN')).toBe('slang');
   });
 
   test('classifies word, slang, phrase, and sentence', () => {
