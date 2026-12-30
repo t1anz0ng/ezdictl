@@ -70,9 +70,13 @@ export function renderResultPlain(
   lines.push(`${titleLeft}  ${metaTag}`);
   lines.push(paint('─'.repeat(ruleWidth), theme.border, color));
 
+  const headwordText = (result.normalized || result.query).trim();
+  const showPhonetic =
+    Boolean(result.phonetic?.trim()) &&
+    result.phonetic!.trim().toLowerCase() !== headwordText.toLowerCase();
   const headword = [
-    paint(result.normalized || result.query, theme.text, color, BOLD),
-    result.phonetic ? paint(result.phonetic, theme.dim, color, color ? DIM : '') : '',
+    paint(headwordText, theme.text, color, BOLD),
+    showPhonetic ? paint(result.phonetic!, theme.dim, color, color ? DIM : '') : '',
   ]
     .filter(Boolean)
     .join('  ');

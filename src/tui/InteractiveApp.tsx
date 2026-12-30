@@ -153,6 +153,7 @@ export function InteractiveApp({
       setLoading(true);
       setInputFocused(false);
 
+      let lastFlush = 0;
       try {
         const res = await translateWithLLM({
           query: cleaned,
@@ -162,6 +163,9 @@ export function InteractiveApp({
           config: cfg,
           signal: controller.signal,
           onStreamText: (_full, preview, partial) => {
+            const now = performance.now();
+            if (now - lastFlush < 65) return;
+            lastFlush = now;
             if (preview) setStreamPreview(preview);
             if (partial) setPartialResult(partial);
           },

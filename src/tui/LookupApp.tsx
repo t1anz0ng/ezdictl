@@ -101,6 +101,7 @@ export function LookupApp({
       setCached(false);
       setLoading(true);
 
+      let lastFlush = 0;
       try {
         const res = await translateWithLLM({
           query: cleaned,
@@ -111,6 +112,9 @@ export function LookupApp({
           fast,
           signal: controller.signal,
           onStreamText: (_full, preview, partial) => {
+            const now = performance.now();
+            if (now - lastFlush < 65) return;
+            lastFlush = now;
             if (preview) setStreamPreview(preview);
             if (partial) setPartialResult(partial);
           },
@@ -241,8 +245,8 @@ export function LookupApp({
             />
           </Box>
         ) : (
-          <Box marginTop={0} justifyContent="space-between">
-            <Text color={theme.dim}>
+          <Box marginTop={0} justifyContent="space-between" gap={2}>
+            <Text color={theme.dim} wrap="truncate-end">
               <Text color={theme.muted}>[s]</Text> {saved ? 'unsave' : 'save'}  {' '}
               <Text color={theme.muted}>[y]</Text> copy  {' '}
               <Text color={theme.muted}>[f]</Text> flip lang  {' '}
@@ -250,7 +254,13 @@ export function LookupApp({
               <Text color={theme.muted}>[/]</Text> new  {' '}
               <Text color={theme.muted}>[q]</Text> quit
             </Text>
-            {status ? <Text color={theme.success}>{status}</Text> : null}
+            {status ? (
+              <Box flexShrink={0}>
+                <Text color={theme.success} wrap="truncate-end">
+                  {status}
+                </Text>
+              </Box>
+            ) : null}
           </Box>
         )
       ) : null}

@@ -359,6 +359,7 @@ async function main(): Promise<number> {
           targetOverride={parsed.toLang}
           updateBadge={updateBadge}
         />,
+        { incrementalRendering: true, maxFps: 15 },
       );
       await instance.waitUntilExit();
       return 0;
@@ -439,6 +440,7 @@ async function main(): Promise<number> {
         interactive={parsed.interactive}
         updateBadge={updateBadge}
       />,
+      { incrementalRendering: true, maxFps: 15 },
     );
     await instance.waitUntilExit();
     return 0;

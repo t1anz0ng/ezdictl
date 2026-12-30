@@ -24,23 +24,35 @@ export function Header({
   rightSlot,
 }: HeaderProps) {
   return (
-    <Box justifyContent="space-between" width="100%">
-      <Box gap={1}>
-        <Text color={theme.accent} bold>
+    <Box justifyContent="space-between" width="100%" gap={2}>
+      <Box gap={1} flexShrink={0}>
+        <Text color={theme.accent} bold wrap="truncate-end">
           ◆ ezdict
         </Text>
         {sourceLang && targetLang ? (
-          <Text color={theme.accentSoft} bold>
+          <Text color={theme.accentSoft} bold wrap="truncate-end">
             {langShort(sourceLang)} → {langShort(targetLang)}
           </Text>
         ) : null}
-        {saved ? <Text color={theme.warning}>★ saved</Text> : null}
-        {cached ? <Text color={theme.info}>⚡ cached</Text> : null}
+        {saved ? (
+          <Text color={theme.warning} wrap="truncate-end">
+            ★ saved
+          </Text>
+        ) : null}
+        {cached ? (
+          <Text color={theme.info} wrap="truncate-end">
+            ⚡ cached
+          </Text>
+        ) : null}
       </Box>
-      <Box gap={1}>
-        {rightSlot ? <Text color={theme.warning}>{rightSlot}</Text> : null}
+      <Box gap={1} flexShrink={1}>
+        {rightSlot ? (
+          <Text color={theme.warning} wrap="truncate-end">
+            {rightSlot}
+          </Text>
+        ) : null}
         {model ? (
-          <Text color={theme.dim}>
+          <Text color={theme.dim} wrap="truncate-start">
             {provider ? `${provider}/` : ''}
             {model}
           </Text>

@@ -102,6 +102,10 @@ export function ResultCard({
 
   const isStreaming = loading && !result;
   const shown = activeResult;
+  const headwordText = (shown.normalized || shown.query).trim();
+  const showPhonetic =
+    Boolean(shown.phonetic?.trim()) &&
+    shown.phonetic!.trim().toLowerCase() !== headwordText.toLowerCase();
 
   const kindColor =
     shown.kind === 'slang'
@@ -121,39 +125,53 @@ export function ResultCard({
     >
       {/* Headword + badges */}
       <Box flexDirection="column">
-        <Box justifyContent="space-between" width="100%">
-          <Box gap={1} flexWrap="wrap">
+        <Box justifyContent="space-between" width="100%" gap={2}>
+          <Box gap={1} flexShrink={1}>
             <Text color={theme.text} bold>
-              {shown.normalized || shown.query}
+              {headwordText}
             </Text>
-            {shown.phonetic ? <Text color={theme.dim}>{shown.phonetic}</Text> : null}
+            {showPhonetic ? (
+              <Text color={theme.dim} wrap="truncate-end">
+                {shown.phonetic}
+              </Text>
+            ) : null}
           </Box>
-          <Box gap={1}>
-            <Text color={kindColor} bold>
+          <Box gap={1} flexShrink={0}>
+            <Text color={kindColor} bold wrap="truncate-end">
               [{shown.kind}]
             </Text>
             {shown.register && shown.register !== 'neutral' ? (
-              <Text color={theme.muted}>· {shown.register}</Text>
+              <Text color={theme.muted} wrap="truncate-end">
+                · {shown.register}
+              </Text>
             ) : null}
           </Box>
         </Box>
 
         {/* Primary translation */}
-        <Box marginTop={1}>
-          <Text color={theme.accent} bold>
-            ▎{' '}
-          </Text>
-          <Text color={theme.success} bold>
-            {shown.translation}
-            {isStreaming ? ' ▎' : ''}
-          </Text>
+        <Box marginTop={1} gap={1}>
+          <Box flexShrink={0}>
+            <Text color={theme.accent} bold>
+              ▎
+            </Text>
+          </Box>
+          <Box flexShrink={1}>
+            <Text color={theme.success} bold>
+              {shown.translation}
+              {isStreaming ? ' ▎' : ''}
+            </Text>
+          </Box>
         </Box>
         {shown.definitionEn ? (
-          <Box marginTop={0}>
-            <Text color={theme.info} bold>
-              EN{' '}
-            </Text>
-            <Text color={theme.muted}>{shown.definitionEn}</Text>
+          <Box marginTop={0} gap={1}>
+            <Box flexShrink={0}>
+              <Text color={theme.info} bold>
+                EN
+              </Text>
+            </Box>
+            <Box flexShrink={1}>
+              <Text color={theme.muted}>{shown.definitionEn}</Text>
+            </Box>
           </Box>
         ) : null}
       </Box>
@@ -186,25 +204,38 @@ export function ResultCard({
       {shown.nuance || shown.origin || shown.toneWarning ? (
         <Box flexDirection="column" marginTop={compact ? 1 : 0}>
           {shown.nuance ? (
-            <Text color={theme.muted}>
-              <Text color={theme.accentSoft} bold>
-                Nuance  
-              </Text>
-              {shown.nuance}
-            </Text>
+            <Box gap={1}>
+              <Box flexShrink={0}>
+                <Text color={theme.accentSoft} bold>
+                  Nuance
+                </Text>
+              </Box>
+              <Box flexShrink={1}>
+                <Text color={theme.muted}>{shown.nuance}</Text>
+              </Box>
+            </Box>
           ) : null}
           {shown.origin ? (
-            <Text color={theme.muted}>
-              <Text color={theme.info} bold>
-                Origin  
-              </Text>
-              {shown.origin}
-            </Text>
+            <Box gap={1}>
+              <Box flexShrink={0}>
+                <Text color={theme.info} bold>
+                  Origin
+                </Text>
+              </Box>
+              <Box flexShrink={1}>
+                <Text color={theme.muted}>{shown.origin}</Text>
+              </Box>
+            </Box>
           ) : null}
           {shown.toneWarning ? (
-            <Text color={theme.warning}>
-              ⚠ {shown.toneWarning}
-            </Text>
+            <Box gap={1}>
+              <Box flexShrink={0}>
+                <Text color={theme.warning}>⚠</Text>
+              </Box>
+              <Box flexShrink={1}>
+                <Text color={theme.warning}>{shown.toneWarning}</Text>
+              </Box>
+            </Box>
           ) : null}
         </Box>
       ) : null}
@@ -232,22 +263,34 @@ export function ResultCard({
       {shown.synonyms.length > 0 || shown.antonyms.length > 0 || shown.related.length > 0 ? (
         <Box flexDirection="column" marginTop={compact ? 1 : 0}>
           {shown.synonyms.length > 0 ? (
-            <Text color={theme.muted}>
-              <Text color={theme.success}>≈ </Text>
-              {shown.synonyms.join(' · ')}
-            </Text>
+            <Box gap={1}>
+              <Box flexShrink={0}>
+                <Text color={theme.success}>≈</Text>
+              </Box>
+              <Box flexShrink={1}>
+                <Text color={theme.muted}>{shown.synonyms.join(' · ')}</Text>
+              </Box>
+            </Box>
           ) : null}
           {shown.antonyms.length > 0 ? (
-            <Text color={theme.muted}>
-              <Text color={theme.danger}>≠ </Text>
-              {shown.antonyms.join(' · ')}
-            </Text>
+            <Box gap={1}>
+              <Box flexShrink={0}>
+                <Text color={theme.danger}>≠</Text>
+              </Box>
+              <Box flexShrink={1}>
+                <Text color={theme.muted}>{shown.antonyms.join(' · ')}</Text>
+              </Box>
+            </Box>
           ) : null}
           {shown.related.length > 0 ? (
-            <Text color={theme.muted}>
-              <Text color={theme.accentSoft}>→ </Text>
-              {shown.related.join(' · ')}
-            </Text>
+            <Box gap={1}>
+              <Box flexShrink={0}>
+                <Text color={theme.accentSoft}>→</Text>
+              </Box>
+              <Box flexShrink={1}>
+                <Text color={theme.muted}>{shown.related.join(' · ')}</Text>
+              </Box>
+            </Box>
           ) : null}
         </Box>
       ) : null}
