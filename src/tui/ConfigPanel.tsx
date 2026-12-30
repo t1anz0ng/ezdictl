@@ -1,0 +1,311 @@
+import { useState } from 'react';
+import { Box, Text, useInput } from 'ink';
+import { PROVIDER_PRESETS, getConfigPath } from '../core/config';
+import type {
+  EzdictConfig,
+  Protocol,
+  ProviderPreset,
+  ReasoningEffort,
+  RexSplitMode,
+  ThemeName,
+} from '../core/types';
+import { TextInput } from './TextInput';
+import type { ThemePalette } from './theme';
+
+const PROVIDERS: ProviderPreset[] = ['magpie', 'openai', 'anthropic', 'openrouter', 'ollama', 'custom'];
+const PROTOCOLS: Protocol[] = ['openai', 'anthropic'];
+const REASONING_LEVELS: ReasoningEffort[] = ['', 'none', 'minimal', 'low', 'medium', 'high'];
+const LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'fr', 'es', 'de'];
+const THEMES: ThemeName[] = ['catppuccin', 'tokyo', 'github', 'mono'];
+const REX_SPLITS: RexSplitMode[] = ['right', 'below', 'tab'];
+
+type FieldId =
+  | 'provider'
+  | 'protocol'
+  | 'model'
+  | 'reasoningEffort'
+  | 'nativeLang'
+  | 'secondaryLang'
+  | 'theme'
+  | 'autoDetect'
+  | 'baseUrl'
+  | 'rexSplit'
+  | 'saveHistory';
+
+const FIELDS: Array<{ id: FieldId; label: string; hint: string }> = [
+  { id: 'provider', label: 'provider', hint: '←/→ preset' },
+  { id: 'protocol', label: 'protocol', hint: '←/→ openai/anthropic' },
+  { id: 'model', label: 'model', hint: 'Enter search picker' },
+  { id: 'reasoningEffort', label: 'reasoning', hint: '←/→ effort' },
+  { id: 'nativeLang', label: 'nativeLang', hint: '←/→ cycle' },
+  { id: 'secondaryLang', label: 'secondaryLang', hint: '←/→ cycle' },
+  { id: 'theme', label: 'theme', hint: '←/→ live preview' },
+  { id: 'autoDetect', label: 'autoDetect', hint: 'Enter/←/→ toggle' },
+  { id: 'baseUrl', label: 'baseUrl', hint: 'Enter edit' },
+  { id: 'rexSplit', label: 'rex.split', hint: '←/→ placement' },
+  { id: 'saveHistory', label: 'saveHistory', hint: 'Enter/←/→ toggle' },
+];
+
+function cycle<T>(list: readonly T[], current: T, delta: number): T {
+  const idx = list.indexOf(current);
+  const start = idx === -1 ? 0 : idx;
+  return list[(start + delta + list.length) % list.length]!;
+}
+
+interface ConfigPanelProps {
+  config: EzdictConfig;
+  theme: ThemePalette;
+  onChange: (next: EzdictConfig, message: string) => void;
+  onOpenModelPicker: () => void;
+  onEditingChange?: (editing: boolean) => void;
+}
+
+export function ConfigPanel({
+  config,
+  theme,
+  onChange,
+  onOpenModelPicker,
+  onEditingChange,
+}: ConfigPanelProps) {
+  const [selectedIdx, setSelectedIdx] = useState(2); // start on model (most common)
+  const [editingUrl, setEditingUrl] = useState(false);
+  const [urlDraft, setUrlDraft] = useState(config.baseUrl);
+
+  const startEditUrl = () => {
+    setUrlDraft(config.baseUrl);
+    setEditingUrl(true);
+    onEditingChange?.(true);
+  };
+
+  const stopEditUrl = () => {
+    setEditingUrl(false);
+    onEditingChange?.(false);
+  };
+
+  const applyDelta = (field: FieldId, delta: number) => {
+    switch (field) {
+      case 'provider': {
+        const nextProvider = cycle(PROVIDERS, config.provider, delta);
+        const preset = PROVIDER_PRESETS[nextProvider];
+        onChange(
+          {
+            ...config,
+            provider: nextProvider,
+            protocol: preset.protocol,
+            baseUrl: preset.baseUrl,
+            apiKeyEnv: preset.apiKeyEnv,
+            apiKey: nextProvider === 'magpie' ? 'magpie-local' : nextProvider === 'ollama' ? 'ollama' : config.provider === 'magpie' || config.provider === 'ollama' ? '' : config.apiKey,
+          },
+          `Provider → ${nextProvider}`,
+        );
+        return;
+      }
+      case 'protocol': {
+        const nextProtocol = cycle(PROTOCOLS, config.protocol, delta);
+        let nextBaseUrl = config.baseUrl;
+        if (config.provider === 'magpie') {
+          const portMatch = config.baseUrl.match(/:(\d+)/);
+          const port = portMatch ? portMatch[1] : '3425';
+          nextBaseUrl = nextProtocol === 'anthropic' ? `http://127.0.0.1:${port}` : `http://127.0.0.1:${port}/v1`;
+        }
+        onChange({ ...config, protocol: nextProtocol, baseUrl: nextBaseUrl }, `Protocol → ${nextProtocol}`);
+        return;
+      }
+      case 'reasoningEffort': {
+        const nextEffort = cycle(REASONING_LEVELS, config.reasoningEffort, delta);
+        onChange(
+          { ...config, reasoningEffort: nextEffort },
+          `Reasoning → ${nextEffort || 'auto'}`,
+        );
+        return;
+      }
+      case 'nativeLang': {
+        const next = cycle(LANGS, config.nativeLang, delta);
+        onChange({ ...config, nativeLang: next }, `nativeLang → ${next}`);
+        return;
+      }
+      case 'secondaryLang': {
+        const next = cycle(LANGS, config.secondaryLang, delta);
+        onChange({ ...config, secondaryLang: next }, `secondaryLang → ${next}`);
+        return;
+      }
+      case 'theme': {
+        const next = cycle(THEMES, config.theme, delta);
+        onChange({ ...config, theme: next }, `Theme → ${next}`);
+        return;
+      }
+      case 'autoDetect': {
+        const next = !config.autoDetect;
+        onChange({ ...config, autoDetect: next }, `autoDetect → ${next ? 'on' : 'off'}`);
+        return;
+      }
+      case 'rexSplit': {
+        const next = cycle(REX_SPLITS, config.rex.split, delta);
+        onChange(
+          { ...config, rex: { ...config.rex, split: next } },
+          `rex.split → ${next}`,
+        );
+        return;
+      }
+      case 'saveHistory': {
+        const next = !config.storage.saveHistory;
+        onChange(
+          { ...config, storage: { ...config.storage, saveHistory: next } },
+          `saveHistory → ${next ? 'on' : 'off'}`,
+        );
+        return;
+      }
+      default:
+        return;
+    }
+  };
+
+  useInput(
+    (input, key) => {
+      if (editingUrl) {
+        if (key.escape) stopEditUrl();
+        return;
+      }
+      if (key.downArrow || input === 'j') {
+        setSelectedIdx((i) => Math.min(FIELDS.length - 1, i + 1));
+        return;
+      }
+      if (key.upArrow || input === 'k') {
+        setSelectedIdx((i) => Math.max(0, i - 1));
+        return;
+      }
+      const current = FIELDS[selectedIdx]!;
+      if (key.leftArrow || input === 'h') {
+        if (current.id !== 'model' && current.id !== 'baseUrl') {
+          applyDelta(current.id, -1);
+        }
+        return;
+      }
+      if (key.rightArrow || input === 'l' || input === ' ') {
+        if (current.id === 'model') {
+          onOpenModelPicker();
+        } else if (current.id === 'baseUrl') {
+          startEditUrl();
+        } else {
+          applyDelta(current.id, 1);
+        }
+        return;
+      }
+      if (key.return) {
+        if (current.id === 'model') {
+          onOpenModelPicker();
+        } else if (current.id === 'baseUrl') {
+          startEditUrl();
+        } else {
+          applyDelta(current.id, 1);
+        }
+      }
+    },
+    { isActive: true },
+  );
+
+  const renderValue = (id: FieldId): string => {
+    switch (id) {
+      case 'provider':
+        return config.provider;
+      case 'protocol':
+        return config.protocol;
+      case 'model':
+        return config.model;
+      case 'reasoningEffort':
+        return config.reasoningEffort || 'auto';
+      case 'nativeLang':
+        return config.nativeLang;
+      case 'secondaryLang':
+        return config.secondaryLang;
+      case 'theme':
+        return config.theme;
+      case 'autoDetect':
+        return config.autoDetect ? 'on' : 'off';
+      case 'baseUrl':
+        return config.baseUrl;
+      case 'rexSplit':
+        return config.rex.split;
+      case 'saveHistory':
+        return config.storage.saveHistory ? 'on' : 'off';
+    }
+  };
+
+  return (
+    <Box
+      flexDirection="column"
+      borderStyle="round"
+      borderColor={editingUrl ? theme.borderFocus : theme.border}
+      paddingX={2}
+      paddingY={1}
+    >
+      <Box justifyContent="space-between" width="100%">
+        <Text color={theme.accent} bold>
+          Configuration
+        </Text>
+        <Text color={theme.dim}>{getConfigPath()}</Text>
+      </Box>
+
+      <Box flexDirection="column" marginTop={1}>
+        {FIELDS.map((field, idx) => {
+          const selected = idx === selectedIdx;
+          const isEditingThis = editingUrl && field.id === 'baseUrl';
+          return (
+            <Box key={field.id} justifyContent="space-between" width="100%">
+              <Box gap={1}>
+                <Text color={selected ? theme.accent : theme.dim}>
+                  {selected ? '▸' : ' '}
+                </Text>
+                <Text color={selected ? theme.text : theme.muted} bold={selected}>
+                  {field.label.padEnd(14)}
+                </Text>
+                {isEditingThis ? (
+                  <TextInput
+                    value={urlDraft}
+                    onChange={setUrlDraft}
+                    focus
+                    theme={theme}
+                    placeholder="https://api.openai.com/v1"
+                    onSubmit={(val) => {
+                      const trimmed = val.trim();
+                      if (trimmed) {
+                        onChange({ ...config, baseUrl: trimmed }, `baseUrl updated`);
+                      }
+                      stopEditUrl();
+                    }}
+                  />
+                ) : (
+                  <Text
+                    color={
+                      selected
+                        ? field.id === 'model'
+                          ? theme.success
+                          : theme.accentSoft
+                        : theme.dim
+                    }
+                    bold={selected}
+                  >
+                    {field.id === 'model' || field.id === 'baseUrl'
+                      ? renderValue(field.id)
+                      : `‹ ${renderValue(field.id)} ›`}
+                  </Text>
+                )}
+              </Box>
+              {selected && !isEditingThis ? (
+                <Text color={theme.dim}>{field.hint}</Text>
+              ) : null}
+            </Box>
+          );
+        })}
+      </Box>
+
+      <Box marginTop={1}>
+        <Text color={theme.dim}>
+          {editingUrl
+            ? '[Enter] save baseUrl · [Esc] cancel'
+            : 'All changes auto-save to config.json immediately.'}
+        </Text>
+      </Box>
+    </Box>
+  );
+}

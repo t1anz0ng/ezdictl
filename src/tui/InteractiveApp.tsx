@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Text, useApp, useInput } from 'ink';
 import { readClipboard, writeClipboard } from '../core/clipboard';
-import { getConfigPath, loadRawConfig, saveConfig } from '../core/config';
+import { loadRawConfig, saveConfig } from '../core/config';
 import { detectQuery, langShort, pickTargetLang } from '../core/lang';
 import { translateWithLLM } from '../core/llm';
 import { VocabStore } from '../core/store';
 import type { EzdictConfig, TranslationResult, VocabEntry } from '../core/types';
+import { ConfigPanel } from './ConfigPanel';
 import { Header } from './Header';
 import { ModelPicker } from './ModelPicker';
 import { ResultCard } from './ResultCard';
@@ -30,21 +31,22 @@ interface InteractiveAppProps {
 }
 
 export function InteractiveApp({
-  config,
+  config: initialConfig,
   store,
   initialQuery = '',
   targetOverride,
   updateBadge,
 }: InteractiveAppProps) {
   const { exit } = useApp();
-  const theme = getTheme(config.theme);
+  const [cfg, setCfg] = useState<EzdictConfig>(initialConfig);
+  const theme = getTheme(cfg.theme);
 
   const [tab, setTab] = useState<Tab>('translate');
   const [input, setInput] = useState(initialQuery);
   const [inputFocused, setInputFocused] = useState(true);
   const [targetOverrideState, setTargetOverrideState] = useState<string | undefined>(targetOverride);
   const [sourceLang, setSourceLang] = useState('en');
-  const [activeTarget, setActiveTarget] = useState(targetOverride ?? config.nativeLang);
+  const [activeTarget, setActiveTarget] = useState(targetOverride ?? initialConfig.nativeLang);
   const [result, setResult] = useState<TranslationResult | null>(null);
   const [partialResult, setPartialResult] = useState<Partial<TranslationResult> | null>(null);
   const [streamPreview, setStreamPreview] = useState('');
@@ -56,13 +58,37 @@ export function InteractiveApp({
   const [status, setStatus] = useState('');
   const [entries, setEntries] = useState<VocabEntry[]>([]);
   const [selectedIdx, setSelectedIdx] = useState(0);
-  const [activeModel, setActiveModel] = useState(config.model);
   const [pickingModel, setPickingModel] = useState(false);
+  const [editingConfig, setEditingConfig] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
-  const effectiveConfig = useMemo(
-    () => ({ ...config, model: activeModel }),
-    [config, activeModel],
+  const applyConfig = useCallback(
+    (next: EzdictConfig, message: string) => {
+      setCfg(next);
+      const raw = loadRawConfig();
+      const merged: EzdictConfig = {
+        ...raw,
+        provider: next.provider,
+        protocol: next.protocol,
+        baseUrl: next.baseUrl,
+        apiKey: next.apiKey,
+        apiKeyEnv: next.apiKeyEnv,
+        model: next.model,
+        reasoningEffort: next.reasoningEffort,
+        nativeLang: next.nativeLang,
+        secondaryLang: next.secondaryLang,
+        autoDetect: next.autoDetect,
+        theme: next.theme,
+        rex: next.rex,
+        storage: next.storage,
+      };
+      saveConfig(merged);
+      if (!targetOverrideState) {
+        setActiveTarget(next.nativeLang);
+      }
+      setStatus(message);
+    },
+    [targetOverrideState],
   );
 
   const refreshList = useCallback(
@@ -94,8 +120,8 @@ export function InteractiveApp({
       abortRef.current = controller;
 
       const detection = detectQuery(cleaned, {
-        nativeLang: config.nativeLang,
-        secondaryLang: config.secondaryLang,
+        nativeLang: cfg.nativeLang,
+        secondaryLang: cfg.secondaryLang,
         targetOverride: opts.target,
       });
 
@@ -130,7 +156,7 @@ export function InteractiveApp({
           sourceLang: detection.code,
           targetLang: detection.targetLang,
           kind: detection.kind,
-          config: effectiveConfig,
+          config: cfg,
           signal: controller.signal,
           onStreamText: (_full, preview, partial) => {
             if (preview) setStreamPreview(preview);
@@ -141,8 +167,8 @@ export function InteractiveApp({
 
         let entrySaved = false;
         let count = 1;
-        if (config.storage.saveHistory) {
-          const entry = store.record(res, { maxHistory: config.storage.maxHistory });
+        if (cfg.storage.saveHistory) {
+          const entry = store.record(res, { maxHistory: cfg.storage.maxHistory });
           entrySaved = entry.saved;
           count = entry.lookupCount;
         }
@@ -157,7 +183,7 @@ export function InteractiveApp({
         setLoading(false);
       }
     },
-    [config.nativeLang, config.secondaryLang, config.storage.maxHistory, config.storage.saveHistory, effectiveConfig, store],
+    [cfg, store],
   );
 
   useEffect(() => {
@@ -170,7 +196,7 @@ export function InteractiveApp({
   const stats = useMemo(() => store.stats(), [store, entries, saved, result]);
 
   useInput((keyChar, key) => {
-    if (pickingModel) return;
+    if (pickingModel || editingConfig) return;
     if (key.ctrl && keyChar === 'c') {
       exit();
       return;
@@ -236,7 +262,7 @@ export function InteractiveApp({
       if (keyChar === 's' && result) {
         const nextSaved = !saved;
         if (!store.find(result.query)) {
-          store.record(result, { saved: nextSaved, maxHistory: config.storage.maxHistory });
+          store.record(result, { saved: nextSaved, maxHistory: cfg.storage.maxHistory });
         } else {
           store.setSaved(result.query, nextSaved);
         }
@@ -253,7 +279,7 @@ export function InteractiveApp({
         return;
       }
       if (keyChar === 'f' && input.trim()) {
-        const flipped = pickTargetLang(activeTarget, config.nativeLang, config.secondaryLang);
+        const flipped = pickTargetLang(activeTarget, cfg.nativeLang, cfg.secondaryLang);
         setTargetOverrideState(flipped);
         void runLookup(input, { target: flipped });
         return;
@@ -314,8 +340,8 @@ export function InteractiveApp({
         theme={theme}
         sourceLang={tab === 'translate' ? sourceLang : undefined}
         targetLang={tab === 'translate' ? activeTarget : undefined}
-        model={activeModel}
-        provider={config.provider}
+        model={cfg.model}
+        provider={cfg.provider}
         saved={tab === 'translate' && saved}
         cached={tab === 'translate' && cached}
         rightSlot={updateBadge}
@@ -323,14 +349,10 @@ export function InteractiveApp({
 
       {pickingModel ? (
         <ModelPicker
-          config={effectiveConfig}
+          config={cfg}
           onSelect={(nextModel) => {
-            setActiveModel(nextModel);
-            const raw = loadRawConfig();
-            raw.model = nextModel;
-            saveConfig(raw);
+            applyConfig({ ...cfg, model: nextModel }, `Model → ${nextModel}`);
             setPickingModel(false);
-            setStatus(`Model → ${nextModel}`);
           }}
           onCancel={() => setPickingModel(false)}
         />
@@ -446,30 +468,13 @@ export function InteractiveApp({
       ) : null}
 
       {tab === 'config' ? (
-        <Box
-          flexDirection="column"
-          borderStyle="round"
-          borderColor={theme.border}
-          paddingX={2}
-          paddingY={1}
-          gap={0}
-        >
-          <Text color={theme.accent} bold>
-            Configuration
-          </Text>
-          <Text color={theme.muted}>file     {getConfigPath()}</Text>
-          <Text color={theme.muted}>provider {config.provider} ({config.protocol})</Text>
-          <Text color={theme.muted}>baseUrl  {config.baseUrl}</Text>
-          <Text color={theme.muted}>model    {activeModel}</Text>
-          <Text color={theme.muted}>langs    {config.nativeLang} ⇄ {config.secondaryLang}</Text>
-          <Text color={theme.muted}>theme    {config.theme}</Text>
-          <Text color={theme.muted}>rex      split={config.rex.split} ratio={config.rex.ratio}%</Text>
-          <Box marginTop={1}>
-            <Text color={theme.dim}>
-              Press [m] to switch model with search · or run `ezdict model` / `ezdict setup`
-            </Text>
-          </Box>
-        </Box>
+        <ConfigPanel
+          config={cfg}
+          theme={theme}
+          onChange={applyConfig}
+          onOpenModelPicker={() => setPickingModel(true)}
+          onEditingChange={setEditingConfig}
+        />
       ) : null}
 
       {/* Keybar */}
@@ -478,7 +483,7 @@ export function InteractiveApp({
           {tab === 'translate'
             ? '[Tab] views · [/] search · [m] model · [v] clip · [s] save · [y] copy · [f] flip · [q] quit'
             : tab === 'config'
-              ? '[Tab] views · [m] model · [1-4] jump · [q] quit'
+              ? '[↑/↓] field · [←/→] change · [Enter] select/edit · [m] model · [Tab] views · [q] quit'
               : '[j/k] move · [Enter] open · [s] save · [d] delete · [y] copy · [m] model · [q] quit'}
         </Text>
         {status ? <Text color={theme.success}>{status}</Text> : null}
