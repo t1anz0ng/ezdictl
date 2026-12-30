@@ -2,7 +2,7 @@
 
 Fast terminal dictionary & slang translator.
 
-![ezdict auto-detect EN ⇄ ES preview](assets/preview-auto.png)
+![ezdict Rex agent skill demo (JA → EN)](assets/demo-rex-ja.gif)
 
 ## Features
 
@@ -13,6 +13,8 @@ Fast terminal dictionary & slang translator.
 - **Bring your own model** — OpenAI, Anthropic, OpenRouter, Ollama, any compatible API, or optional local [Magpie](https://github.com/yetone/magpie).
 - **Vocab & Rex panel** — local history/bookmarks/export, `-c` clipboard, and `--rex` split panel.
 - **Auto-update** — prebuilt single binaries with SHA256-verified `ezdict update`.
+
+![ezdict auto-detect EN ⇄ ES preview](assets/preview-auto.png)
 
 | Japanese → English (`やばい`) | German → English (`fremdschämen`) |
 | :---: | :---: |
@@ -84,10 +86,14 @@ ezdict config magpie         # optional local Magpie shortcut
 
 Env vars also work: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, `EZDICT_BASE_URL`, `EZDICT_API_KEY`, `EZDICT_MODEL`, `EZDICT_CONFIG`.
 
-## Rex Shortcut
+## Agent Skill & Rex Shortcut
+
+Install the skill so your AI agent opens lookups in a Rex panel instead of flooding chat:
 
 ```bash
-ezdict rex setup
+ezdict skill install         # writes ~/.agents/skills/ezdict/SKILL.md
+ezdict skill                 # print SKILL.md to stdout
+ezdict rex setup             # hotkey / Hammerspoon snippet
 ```
 
 ```lua

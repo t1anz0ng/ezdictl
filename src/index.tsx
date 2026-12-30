@@ -14,6 +14,7 @@ import { runConfigCommand } from './commands/config';
 import { runModelCommand } from './commands/model';
 import { runRexCommand } from './commands/rex';
 import { runSetupCommand, runSetupWizard } from './commands/setup';
+import { runSkillCommand } from './commands/skill';
 import { runUpdateCommand } from './commands/update';
 import { runVocabCommand } from './commands/vocab';
 import { InteractiveApp } from './tui/InteractiveApp';
@@ -38,6 +39,7 @@ const SUBCOMMANDS = new Set([
   'clear-history',
   'export',
   'rex',
+  'skill',
   'update',
   'version',
   'help',
@@ -107,6 +109,7 @@ Commands:
   model [name] [--list [query]]          Interactive searchable model switcher
   config [setup|model|show|init|preset|get|set|prompt|magpie|edit|path]
   rex [open|setup]                       Open Rex panel or print hotkey setup guide
+  skill [show|install [--dir <path>]]    Print or install agent skill (opens Rex panel)
   update [--check]                       Check for updates and self-update binary
   version                                Print version
 
@@ -285,6 +288,9 @@ async function main(): Promise<number> {
   }
   if (parsed.subcommand === 'rex') {
     return runRexCommand(parsed.subArgs, config);
+  }
+  if (parsed.subcommand === 'skill') {
+    return runSkillCommand(parsed.subArgs);
   }
   if (parsed.subcommand === 'update') {
     return await runUpdateCommand(parsed.subArgs, config);
